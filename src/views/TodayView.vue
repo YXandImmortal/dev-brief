@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import CommitPicker from '../components/CommitPicker.vue'
 import { formatDateTime, toLocalDateKey } from '../domain/date'
@@ -274,6 +274,15 @@ watch(
   },
 )
 
+onBeforeRouteLeave(async () => {
+  clearSaveTimer()
+  if (isDirty.value) await persistDraft()
+  if (isDirty.value) {
+    return window.confirm('修改尚未成功保存，确定离开当前日报吗？未保存内容可能丢失。')
+  }
+  return true
+})
+
 onMounted(() => {
   if (typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date)) {
     reportDate.value = route.query.date
@@ -334,20 +343,23 @@ onBeforeUnmount(clearSaveTimer)
     </div>
 
     <template v-else>
-      <section
-        class="summary-grid"
-        aria-label="日报摘要"
+      <ol
+        class="workflow-steps"
+        aria-label="日报处理流程"
       >
-        <div class="summary-card">
-          <span>保存位置</span><strong>{{ previewMode ? '内存预览' : '本机 SQLite' }}</strong>
-        </div>
-        <div class="summary-card">
-          <span>最近更新</span><strong>{{ updatedAtText }}</strong>
-        </div>
-        <div class="summary-card">
-          <span>审核方式</span><strong>用户主动归档</strong>
-        </div>
-      </section>
+        <li :class="{ complete: selectedCommitIds.length > 0 || manualInput.trim() }">
+          <span>1</span>
+          <div><strong>采集事实</strong><small>提交与手工补充</small></div>
+        </li>
+        <li :class="{ complete: content.trim() }">
+          <span>2</span>
+          <div><strong>生成与编辑</strong><small>核对提示词和草稿</small></div>
+        </li>
+        <li :class="{ complete: report?.status === 'archived' }">
+          <span>3</span>
+          <div><strong>审核归档</strong><small>确认后供周报使用</small></div>
+        </li>
+      </ol>
       <div
         v-if="errorMessage"
         class="message error-message"
@@ -363,96 +375,106 @@ onBeforeUnmount(clearSaveTimer)
         {{ successMessage }}
       </div>
 
-      <div class="scan-toolbar">
-        <p>扫描不会修改仓库、分支、索引或提交历史。</p>
-        <button
-          class="secondary-button"
-          type="button"
-          :disabled="scanning || busy"
-          @click="scan"
-        >
-          {{ scanning ? '正在扫描…' : '扫描当天提交' }}
-        </button>
-      </div>
-      <CommitPicker
-        v-model="selectedCommitIds"
-        :commits="commits"
-        :repositories="repositories"
-        :scanning="scanning"
-        :disabled="busy"
-      />
-
-      <section class="settings-card">
-        <div class="field-group">
-          <label for="manual-input">手工工作内容</label>
-          <p class="field-help">
-            记录 Git 无法体现的会议、联调、学习、调试和问题处理等事实。
-          </p>
-          <textarea
-            id="manual-input"
-            v-model="manualInput"
-            rows="5"
-            maxlength="20000"
+      <section class="today-work-grid">
+        <div class="facts-column">
+          <div class="scan-toolbar">
+            <p>只读扫描，不修改仓库、分支、索引或提交历史。</p>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="scanning || busy"
+              @click="scan"
+            >
+              {{ scanning ? '正在扫描…' : '扫描当天提交' }}
+            </button>
+          </div>
+          <CommitPicker
+            v-model="selectedCommitIds"
+            :commits="commits"
+            :repositories="repositories"
+            :scanning="scanning"
             :disabled="busy"
-            placeholder="例如：与前端联调日报接口，处理空提交日的展示问题。"
           />
         </div>
-        <div class="generation-bar">
-          <p>生成前可检查实际提示词和发送材料，不包含源代码或 Git diff。</p>
-          <button
-            class="primary-button"
-            type="button"
-            :disabled="loadingPreview || busy || isSaving"
-            @click="openPreview"
-          >
-            {{ loadingPreview ? '正在组装…' : '预览发送内容并生成' }}
-          </button>
-        </div>
-        <div class="field-group">
-          <label for="report-content">日报草稿</label>
-          <p class="field-help">
-            模型只生成草稿；你可以直接编辑，归档始终需要主动确认。
-          </p>
-          <textarea
-            id="report-content"
-            v-model="content"
-            class="report-editor"
-            rows="12"
-            maxlength="100000"
-            :disabled="busy"
-            placeholder="可手工填写，或通过上方按钮生成草稿。"
-          />
-        </div>
-        <div class="editor-footer">
-          <span
-            class="save-state"
-            :class="{ error: saveState === 'error' }"
-            role="status"
-          >{{ saveStateText }}</span>
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="!canSave"
-            @click="persistDraft"
-          >
-            {{ isSaving ? '保存中…' : '立即保存' }}
-          </button>
-        </div>
-      </section>
 
-      <section class="archive-card">
-        <div>
-          <h3>审核与归档</h3>
-          <p>{{ report?.status === 'archived' ? '已在本地归档；再次修改会记录新的更新时间，并将相关周报标记为源日报已变化。' : '请等待保存完成并核对事实后归档；归档不代表已提交到公司。' }}</p>
+        <div class="draft-column">
+          <section class="settings-card draft-editor-card">
+            <div class="field-group">
+              <label for="manual-input">手工工作内容</label>
+              <p class="field-help">
+                记录 Git 无法体现的会议、联调、学习、调试和问题处理等事实。
+              </p>
+              <textarea
+                id="manual-input"
+                v-model="manualInput"
+                rows="5"
+                maxlength="20000"
+                :disabled="busy"
+                placeholder="例如：与前端联调日报接口，处理空提交日的展示问题。"
+              />
+            </div>
+            <div class="generation-bar">
+              <p>检查提示词和材料后再生成，不包含源代码或 diff。</p>
+              <button
+                class="primary-button"
+                type="button"
+                :disabled="loadingPreview || busy || isSaving"
+                @click="openPreview"
+              >
+                {{ loadingPreview ? '正在组装…' : '预览并生成日报' }}
+              </button>
+            </div>
+            <div class="field-group">
+              <label for="report-content">日报草稿</label>
+              <p class="field-help">
+                模型只生成草稿；你可以直接编辑，归档始终需要主动确认。
+              </p>
+              <textarea
+                id="report-content"
+                v-model="content"
+                class="report-editor"
+                rows="12"
+                maxlength="100000"
+                :disabled="busy"
+                placeholder="可手工填写，或通过上方按钮生成草稿。"
+              />
+            </div>
+            <div class="editor-footer">
+              <span
+                class="save-state"
+                :class="{ error: saveState === 'error' }"
+                role="status"
+              >{{ saveStateText }}</span>
+              <button
+                class="secondary-button"
+                type="button"
+                :disabled="!canSave"
+                @click="persistDraft"
+              >
+                {{ isSaving ? '保存中…' : '立即保存' }}
+              </button>
+            </div>
+            <div class="workbench-meta">
+              <span>最近更新：{{ updatedAtText }}</span>
+              <span>{{ previewMode ? '内存预览' : '本机 SQLite' }}</span>
+            </div>
+          </section>
+
+          <section class="archive-card">
+            <div>
+              <h3>审核与归档</h3>
+              <p>{{ report?.status === 'archived' ? '已在本地归档；再次修改会记录新的更新时间，并将相关周报标记为源日报已变化。' : '请等待保存完成并核对事实后归档；归档不代表已提交到公司。' }}</p>
+            </div>
+            <button
+              class="primary-button"
+              type="button"
+              :disabled="!canArchive"
+              @click="archiveReport"
+            >
+              {{ isArchiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
+            </button>
+          </section>
         </div>
-        <button
-          class="primary-button"
-          type="button"
-          :disabled="!canArchive"
-          @click="archiveReport"
-        >
-          {{ isArchiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
-        </button>
       </section>
     </template>
 

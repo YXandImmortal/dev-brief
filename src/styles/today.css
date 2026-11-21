@@ -36,3 +36,139 @@
 .prompt-preview { max-height: 340px; margin: 0; padding: 14px; overflow: auto; color: #2c4148; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 12px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; background: #f5f7f8; border: 1px solid #e0e6e8; border-radius: 8px; }
 .materials-details { margin-top: 14px; color: #39796e; font-size: 13px; }
 .materials-details summary { margin-bottom: 10px; cursor: pointer; }
+
+.workflow-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 22px;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-steps li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: #edf1f3;
+  border: 1px solid #dce4e7;
+  border-radius: 9px;
+}
+
+.workflow-steps li > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  color: #667b82;
+  font-size: 12px;
+  font-weight: 700;
+  background: #ffffff;
+  border: 1px solid #c9d5d9;
+  border-radius: 50%;
+}
+
+.workflow-steps li > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.workflow-steps strong {
+  color: #425a63;
+  font-size: 13px;
+}
+
+.workflow-steps small {
+  color: #75868d;
+  font-size: 11px;
+}
+
+.workflow-steps li.complete {
+  background: #edf6f3;
+  border-color: #c8e0d9;
+}
+
+.workflow-steps li.complete > span {
+  color: #ffffff;
+  background: #2e8373;
+  border-color: #2e8373;
+}
+
+.workflow-steps li.complete strong {
+  color: #2b695c;
+}
+
+.today-work-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.04fr) minmax(380px, .96fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.facts-column,
+.draft-column {
+  min-width: 0;
+}
+
+.draft-column .report-editor {
+  min-height: 340px;
+}
+
+.draft-column .archive-card {
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.workbench-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  color: #7a8a91;
+  font-size: 11px;
+}
+
+@media (max-width: 1100px) {
+  .today-work-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .draft-column .archive-card {
+    align-items: center;
+    flex-direction: row;
+  }
+}
+
+@media (max-width: 800px) {
+  .workflow-steps {
+    gap: 7px;
+  }
+
+  .workflow-steps li {
+    gap: 7px;
+    padding: 9px;
+  }
+
+  .workflow-steps small {
+    display: none;
+  }
+
+  .draft-column .archive-card {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+.generation-bar .primary-button,
+.scan-toolbar .secondary-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

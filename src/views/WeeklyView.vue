@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
@@ -290,6 +290,15 @@ watch(
   },
 )
 
+onBeforeRouteLeave(async () => {
+  if (saveTimer) clearTimeout(saveTimer)
+  if (dirty.value) await persistWeekly()
+  if (dirty.value) {
+    return window.confirm('周报修改尚未成功保存，确定离开吗？未保存内容可能丢失。')
+  }
+  return true
+})
+
 onMounted(() => {
   if (route.query.kind === 'company' || route.query.kind === 'school') kind.value = route.query.kind
   if (typeof route.query.week === 'string') weekStart.value = mondayOfWeek(route.query.week)
@@ -400,24 +409,26 @@ onMounted(() => {
       </section>
 
       <section class="settings-card">
-        <label class="form-field">
-          <span>本周补充（会议、联调、学习、问题处理等）</span>
-          <textarea
-            v-model="manualInput"
-            rows="4"
-            :disabled="generating"
-            placeholder="补充日报未覆盖的事实。"
-          />
-        </label>
-        <label class="form-field weekly-plan">
-          <span>下周计划（仅采用手工输入）</span>
-          <textarea
-            v-model="nextWeekPlan"
-            rows="3"
-            :disabled="generating"
-            placeholder="填写实际计划；留空时模型不得自行编造。"
-          />
-        </label>
+        <div class="weekly-input-grid">
+          <label class="form-field">
+            <span>本周补充（会议、联调、学习、问题处理等）</span>
+            <textarea
+              v-model="manualInput"
+              rows="4"
+              :disabled="generating"
+              placeholder="补充日报未覆盖的事实。"
+            />
+          </label>
+          <label class="form-field weekly-plan">
+            <span>下周计划（仅采用手工输入）</span>
+            <textarea
+              v-model="nextWeekPlan"
+              rows="4"
+              :disabled="generating"
+              placeholder="填写实际计划；留空时模型不得自行编造。"
+            />
+          </label>
+        </div>
         <div class="generation-bar">
           <p>发送前可检查所选日报、补充内容、计划和模板。</p>
           <button
