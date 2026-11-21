@@ -5,19 +5,31 @@ import { isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { isStylePreview } from './services/command'
 import { getPreviewScenario, setPreviewScenario, type PreviewScenario } from './preview/mode'
+import brandMarkUrl from './assets/sidebar/brand-mark.svg'
+
+const iconUrls: Record<string, string> = {
+  today: new URL('./assets/sidebar/menu/today.svg', import.meta.url).href,
+  dailyHistory: new URL('./assets/sidebar/menu/daily-history.svg', import.meta.url).href,
+  weekly: new URL('./assets/sidebar/menu/weekly.svg', import.meta.url).href,
+  repositories: new URL('./assets/sidebar/menu/repositories.svg', import.meta.url).href,
+  model: new URL('./assets/sidebar/menu/model.svg', import.meta.url).href,
+  workdays: new URL('./assets/sidebar/menu/workdays.svg', import.meta.url).href,
+  reminders: new URL('./assets/sidebar/menu/reminders.svg', import.meta.url).href,
+  data: new URL('./assets/sidebar/menu/data.svg', import.meta.url).href,
+}
 
 const router = useRouter()
 const preview = isStylePreview()
 const scenario = ref<PreviewScenario>(getPreviewScenario())
 const navigation = [
-  { to: '/', label: '今日工作台', icon: '今' },
-  { to: '/daily-history', label: '日报历史', icon: '历' },
-  { to: '/weekly', label: '周报生成与历史', icon: '周' },
-  { to: '/repositories', label: '仓库和作者', icon: '仓' },
-  { to: '/model', label: '模型与提示词', icon: '模' },
-  { to: '/workdays', label: '工作日设置', icon: '工' },
-  { to: '/reminders', label: '提醒设置', icon: '醒' },
-  { to: '/data', label: '数据与通用设置', icon: '数' },
+  { to: '/', label: '今日工作台', icon: 'today' },
+  { to: '/daily-history', label: '日报历史', icon: 'dailyHistory' },
+  { to: '/weekly', label: '周报生成与历史', icon: 'weekly' },
+  { to: '/repositories', label: '仓库和作者', icon: 'repositories' },
+  { to: '/model', label: '模型与提示词', icon: 'model' },
+  { to: '/workdays', label: '工作日设置', icon: 'workdays' },
+  { to: '/reminders', label: '提醒设置', icon: 'reminders' },
+  { to: '/data', label: '数据与通用设置', icon: 'data' },
 ]
 const unlisteners: UnlistenFn[] = []
 
@@ -52,7 +64,10 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
           class="brand-mark"
           aria-hidden="true"
         >
-          DB
+          <img
+            :src="brandMarkUrl"
+            alt=""
+          >
         </div>
         <div><h1>DevBrief</h1><p>工作报告助手</p></div>
       </div>
@@ -69,7 +84,10 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
           <span
             class="nav-icon"
             aria-hidden="true"
-          >{{ item.icon }}</span>{{ item.label }}
+          ><img
+            :src="iconUrls[item.icon]"
+            alt=""
+          ></span>{{ item.label }}
         </RouterLink>
       </nav>
       <div class="sidebar-footer">

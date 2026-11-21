@@ -21,6 +21,10 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .nav-link:hover, .nav-link.router-link-exact-active { color: #fff; background: #24505a; }
 .nav-link.router-link-exact-active { box-shadow: inset 3px 0 #8bd6c6; }
 .nav-icon { display: grid; place-items: center; width: 26px; height: 26px; color: #9ed8cb; font-size: 12px; background: rgb(139 214 198 / 10%); border-radius: 6px; }
+.brand-mark img { display: block; width: 26px; height: 26px; }
+.nav-icon img { display: block; width: 19px; height: 19px; }
+.nav-link:hover .nav-icon,
+.nav-link.router-link-exact-active .nav-icon { color: #ffffff; }
 .sidebar-footer { display: flex; flex-direction: column; gap: 6px; margin-top: auto; padding: 16px 10px 0; color: #88a5aa; font-size: 11px; border-top: 1px solid #2d4a50; }
 .sidebar-footer strong { color: #b7cccc; font-weight: 500; }
 .main-content { min-width: 0; height: 100vh; overflow-y: auto; }
