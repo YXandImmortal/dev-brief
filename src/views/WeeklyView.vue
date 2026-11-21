@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
-import { getErrorMessage } from '../services/command'
+import { getErrorMessage, isStylePreview } from '../services/command'
 import { listReportVersions } from '../services/reportService'
 import { copyText, exportText } from '../services/systemService'
 import {
@@ -26,6 +26,7 @@ import type {
 } from '../types/weekly'
 
 const route = useRoute()
+const previewMode = isStylePreview()
 const kind = ref<WeeklyKind>('company')
 const weekStart = ref(mondayOfWeek(toLocalDateKey(new Date())))
 const report = ref<WeeklyReport | null>(null)
@@ -439,7 +440,7 @@ onMounted(() => {
           />
         </label>
         <div class="editor-footer">
-          <span class="save-state">{{ saving ? '正在保存…' : dirty ? '有未保存修改' : saved ? '已保存到本地 SQLite' : '编辑后自动保存' }}</span>
+          <span class="save-state">{{ saving ? '正在保存…' : dirty ? '有未保存修改' : saved ? (previewMode ? '已更新内存预览' : '已保存到本地 SQLite') : '编辑后自动保存' }}</span>
           <div class="header-actions">
             <button
               class="secondary-button"

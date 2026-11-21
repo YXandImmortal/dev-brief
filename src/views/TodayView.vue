@@ -5,7 +5,7 @@ import AppModal from '../components/AppModal.vue'
 import CommitPicker from '../components/CommitPicker.vue'
 import { formatDateTime, toLocalDateKey } from '../domain/date'
 import { hasArchivableContent } from '../domain/report'
-import { getErrorMessage } from '../services/command'
+import { getErrorMessage, isStylePreview } from '../services/command'
 import { scanGitCommits } from '../services/gitService'
 import {
   archiveDailyReport,
@@ -19,6 +19,7 @@ import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
 import type { DailyReport, GenerateDailyInput, GenerationPreview } from '../types/report'
 
 const route = useRoute()
+const previewMode = isStylePreview()
 
 type LoadState = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
@@ -74,7 +75,7 @@ const saveStateText = computed(() => {
   if (saveState.value === 'saving') return '正在保存到本地…'
   if (saveState.value === 'error') return '保存失败，编辑内容仍保留在当前页面'
   if (isDirty.value) return '有未保存修改'
-  if (saveState.value === 'saved') return '已保存到本地 SQLite'
+  if (saveState.value === 'saved') return previewMode ? '已更新内存预览' : '已保存到本地 SQLite'
   return '编辑、勾选变化后将自动保存'
 })
 
@@ -338,7 +339,7 @@ onBeforeUnmount(clearSaveTimer)
         aria-label="日报摘要"
       >
         <div class="summary-card">
-          <span>保存位置</span><strong>本机 SQLite</strong>
+          <span>保存位置</span><strong>{{ previewMode ? '内存预览' : '本机 SQLite' }}</strong>
         </div>
         <div class="summary-card">
           <span>最近更新</span><strong>{{ updatedAtText }}</strong>

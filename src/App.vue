@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { isStylePreview } from './services/command'
+import { getPreviewScenario, setPreviewScenario, type PreviewScenario } from './preview/mode'
 
 const router = useRouter()
+const preview = isStylePreview()
+const scenario = ref<PreviewScenario>(getPreviewScenario())
 const navigation = [
   { to: '/', label: '今日工作台', icon: '今' },
   { to: '/daily-history', label: '日报历史', icon: '历' },
@@ -21,6 +26,7 @@ interface ReminderOpenPayload {
 }
 
 onMounted(async () => {
+  if (!isTauri()) return
   unlisteners.push(
     await listen<ReminderOpenPayload>('reminder-open', (event) => {
       const { kind, period } = event.payload
@@ -70,6 +76,25 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
       </div>
     </aside>
     <main class="main-content">
+      <div
+        v-if="preview"
+        class="preview-banner"
+        role="status"
+      >
+        <div><strong>样式预览</strong><span>虚构数据 · 不写入本机 · 桌面专属能力请使用 Tauri 验证</span></div>
+        <label>场景
+          <select
+            v-model="scenario"
+            aria-label="预览场景"
+            @change="setPreviewScenario(scenario)"
+          >
+            <option value="default">默认数据</option>
+            <option value="empty">空白状态</option>
+            <option value="long">长文本</option>
+            <option value="error">错误场景</option>
+          </select>
+        </label>
+      </div>
       <RouterView />
     </main>
   </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
-import { getErrorMessage } from '../services/command'
+import { getErrorMessage, isStylePreview } from '../services/command'
 import { testModelConnection } from '../services/reportService'
 import {
   deleteApiKey,
@@ -13,6 +13,7 @@ import {
 } from '../services/settingsService'
 import type { ModelSettings, PromptKind, PromptTemplate } from '../types/settings'
 
+const previewMode = isStylePreview()
 const modelForm = ref<ModelSettings>({
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
@@ -83,7 +84,7 @@ async function submitModelSettings() {
       timeoutSeconds: modelForm.value.timeoutSeconds,
     })
     originalModel.value = JSON.stringify(modelForm.value)
-    successMessage.value = '模型地址、名称和超时设置已保存。'
+    successMessage.value = previewMode ? '预览接口设置已更新，仅保留在内存中。' : '模型地址、名称和超时设置已保存。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -102,7 +103,9 @@ async function submitApiKey() {
     modelForm.value = await saveApiKey(apiKey.value)
     originalModel.value = JSON.stringify(modelForm.value)
     apiKey.value = ''
-    successMessage.value = 'API Key 已保存到 Windows 凭据管理器，页面不会回显密钥。'
+    successMessage.value = previewMode
+      ? '样式预览：仅切换密钥配置外观，未保存任何凭据。'
+      : 'API Key 已保存到 Windows 凭据管理器，页面不会回显密钥。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -119,7 +122,7 @@ async function clearApiKey() {
   try {
     modelForm.value = await deleteApiKey()
     originalModel.value = JSON.stringify(modelForm.value)
-    successMessage.value = 'API Key 已删除。'
+    successMessage.value = previewMode ? '样式预览：已清除内存中的密钥配置外观。' : 'API Key 已删除。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {

@@ -1,6 +1,10 @@
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { CommandError } from '../types/report'
 
+export function isStylePreview(): boolean {
+  return import.meta.env.DEV && import.meta.env.VITE_STYLE_PREVIEW === 'true' && !isTauri()
+}
+
 export function requireDesktopBackend() {
   if (!isTauri()) {
     const error: CommandError = {
@@ -12,8 +16,21 @@ export function requireDesktopBackend() {
 }
 
 export async function command<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+  if (isStylePreview()) {
+    const previewModulePath = '../preview/previewService'
+    const { executePreviewCommand } = (await import(/* @vite-ignore */ previewModulePath)) as typeof import('../preview/previewService')
+    return executePreviewCommand<T>(name, args)
+  }
   requireDesktopBackend()
   return invoke<T>(name, args)
+}
+
+export async function withPreviewOsFallback<T>(
+  run: (module: typeof import('../preview/osFallback')) => T | Promise<T>,
+): Promise<T> {
+  const modulePath = '../preview/osFallback'
+  const module = (await import(/* @vite-ignore */ modulePath)) as typeof import('../preview/osFallback')
+  return run(module)
 }
 
 export function getErrorMessage(error: unknown): string {

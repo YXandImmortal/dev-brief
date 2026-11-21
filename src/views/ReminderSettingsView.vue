@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { formatDateTime } from '../domain/date'
-import { getErrorMessage } from '../services/command'
+import { getErrorMessage, isStylePreview } from '../services/command'
 import {
   getAutostartEnabled,
   listReminderLogs,
@@ -12,6 +12,7 @@ import {
 } from '../services/settingsService'
 import type { ReminderKind, ReminderLog, ReminderRule } from '../types/settings'
 
+const previewMode = isStylePreview()
 const rules = ref<ReminderRule[]>([])
 const logs = ref<ReminderLog[]>([])
 const autostart = ref(false)
@@ -76,7 +77,11 @@ async function toggleAutostart(event: Event) {
   const enabled = (event.target as HTMLInputElement).checked
   try {
     autostart.value = await setAutostartEnabled(enabled)
-    successMessage.value = enabled ? '已启用当前用户开机启动。' : '已关闭开机启动。'
+    successMessage.value = previewMode
+      ? '样式预览：仅切换开机启动外观，未修改系统启动项。'
+      : enabled
+        ? '已启用当前用户开机启动。'
+        : '已关闭开机启动。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   }

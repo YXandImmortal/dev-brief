@@ -1,7 +1,9 @@
+@import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/today.css';
 @import './styles/weekly.css';
 @import './styles/settings.css';
+@import './styles/refinements.css';
 
 .history-layout {
   display: grid;

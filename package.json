@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "dev:style": "vite --mode style",
     "build": "pnpm typecheck && vite build",
     "preview": "vite preview",
     "test": "vitest run",

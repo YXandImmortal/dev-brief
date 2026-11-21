@@ -1,10 +1,14 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
-import { command, requireDesktopBackend } from './command'
+import { command, isStylePreview, requireDesktopBackend, withPreviewOsFallback } from './command'
 import type { OperationResult } from '../types/settings'
 import { toLocalDateKey } from '../domain/date'
 
 export async function copyText(content: string): Promise<void> {
+  if (isStylePreview()) {
+    await withPreviewOsFallback((module) => module.copyPreviewText(content))
+    return
+  }
   requireDesktopBackend()
   await writeText(content)
 }
@@ -14,6 +18,9 @@ export async function exportText(
   suggestedName: string,
   format: 'txt' | 'md',
 ): Promise<OperationResult | null> {
+  if (isStylePreview()) {
+    return withPreviewOsFallback((module) => module.exportPreviewText(content, suggestedName, format))
+  }
   requireDesktopBackend()
   const path = await save({
     defaultPath: `${suggestedName}.${format}`,
@@ -24,6 +31,9 @@ export async function exportText(
 }
 
 export async function backupDatabase(): Promise<OperationResult | null> {
+  if (isStylePreview()) {
+    return withPreviewOsFallback((module) => module.previewBackupResult())
+  }
   requireDesktopBackend()
   const path = await save({
     defaultPath: `DevBrief-backup-${toLocalDateKey(new Date())}.db`,
@@ -34,6 +44,7 @@ export async function backupDatabase(): Promise<OperationResult | null> {
 }
 
 export async function chooseDatabaseBackup(): Promise<string | null> {
+  if (isStylePreview()) return withPreviewOsFallback((module) => module.choosePreviewBackup())
   requireDesktopBackend()
   const path = await open({
     title: '选择 DevBrief 数据库备份',

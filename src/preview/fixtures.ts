@@ -1,0 +1,197 @@
+import { addDays, mondayOfWeek, toLocalDateKey } from '../domain/date'
+import type { CommitSnapshot } from '../types/git'
+import type { DailyReport, ReportVersion } from '../types/report'
+import type {
+  AuthorIdentity,
+  GitStatus,
+  ModelSettings,
+  PromptTemplate,
+  ReminderLog,
+  ReminderRule,
+  Repository,
+} from '../types/settings'
+import type { WeeklyReport } from '../types/weekly'
+
+import type { PreviewScenario } from './mode'
+
+export interface PreviewState {
+  scenario: PreviewScenario
+  repositories: Repository[]
+  authors: AuthorIdentity[]
+  commits: CommitSnapshot[]
+  dailyReports: DailyReport[]
+  weeklyReports: WeeklyReport[]
+  dailyCommitLinks: Record<string, number[]>
+  weeklySelected: Record<string, string[]>
+  versions: ReportVersion[]
+  gitStatus: GitStatus
+  model: ModelSettings
+  prompts: PromptTemplate[]
+  reminderRules: ReminderRule[]
+  reminderLogs: ReminderLog[]
+  autostart: boolean
+}
+
+const timestamp = '2026-11-21T04:00:00.000Z'
+
+function daily(id: number, reportDate: string, status: 'draft' | 'archived', content: string): DailyReport {
+  return {
+    id,
+    reportDate,
+    manualInput: '与产品同学核对日报事实来源，整理联调中遇到的问题。',
+    content,
+    modelRawOutput: content,
+    modelName: 'deepseek-chat',
+    promptSnapshot: '仅依据输入事实生成中文日报，不得虚构。',
+    inputMaterials: JSON.stringify({ reportType: '公司日报', reportDate, preview: true }, null, 2),
+    modelGeneratedAt: timestamp,
+    status,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    archivedAt: status === 'archived' ? timestamp : null,
+  }
+}
+
+function weekly(id: number, kind: 'company' | 'school', weekStart: string, stale = false): WeeklyReport {
+  const content = kind === 'company'
+    ? '本周工作\n1. 完成本地 Git 提交采集和报告整理。\n2. 联调日报保存与审核流程。\n\n下周计划\n继续验证桌面端体验。'
+    : '实习工作内容\n学习本地数据建模和 Git 提交整理。\n\n学习收获\n理解事实依据与人工审核的重要性。\n\n下周计划\n继续完善测试记录。'
+  return {
+    id,
+    kind,
+    weekStart,
+    weekEnd: addDays(weekStart, 6),
+    manualInput: '参加项目联调和问题复盘。',
+    nextWeekPlan: '继续完成实际项目验证。',
+    content,
+    modelRawOutput: content,
+    modelName: 'deepseek-chat',
+    promptSnapshot: '依据已归档日报生成，不得虚构。',
+    inputMaterials: JSON.stringify({ preview: true, kind, weekStart }, null, 2),
+    modelGeneratedAt: timestamp,
+    status: stale ? 'draft' : 'archived',
+    sourceSignature: '1:2026-11-21T04:00:00.000Z',
+    stale,
+    selectionConfigured: true,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    archivedAt: stale ? null : timestamp,
+  }
+}
+
+function createCommits(today: string, yesterday: string): CommitSnapshot[] {
+  const base = {
+    repositoryId: 1,
+    repositoryAlias: 'DevBrief',
+    repositoryPath: 'D:/Preview/DevBrief',
+    authorName: '预览用户',
+    authorEmail: 'preview@example.com',
+    committerName: '预览用户',
+    committerEmail: 'preview@example.com',
+    committedAt: timestamp,
+    branches: ['main'],
+    selected: true,
+  }
+  return [
+    {
+      ...base,
+      id: 101,
+      commitHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+      shortHash: 'a1b2c3d4',
+      reportDate: today,
+      subject: '完善日报提交筛选与本地保存',
+      body: '完善日报提交筛选与本地保存\n\n仅添加虚构预览数据，不包含任何公司代码。',
+      isMerge: false,
+    },
+    {
+      ...base,
+      id: 102,
+      repositoryId: 2,
+      repositoryAlias: '实习工具集',
+      repositoryPath: 'D:/Preview/Intern-Tools',
+      commitHash: 'b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4',
+      shortHash: 'b2c3d4e5',
+      reportDate: today,
+      subject: '合并导出模块并补充中文说明',
+      body: '合并导出模块并补充中文说明\n\n支持 UTF-8 文本导出。',
+      isMerge: true,
+      selected: false,
+    },
+    {
+      ...base,
+      id: 103,
+      commitHash: 'c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5',
+      shortHash: 'c3d4e5f6',
+      reportDate: yesterday,
+      subject: '完成历史页面与提醒记录',
+      body: '完成历史页面与提醒记录',
+      isMerge: false,
+    },
+  ]
+}
+
+function baseState(scenario: PreviewScenario): PreviewState {
+  const today = toLocalDateKey(new Date())
+  const yesterday = addDays(today, -1)
+  const weekStart = mondayOfWeek(today)
+  const content = '今日工作\n1. 完成本地提交筛选和日报编辑。\n2. 联调草稿保存与归档流程。\n\n问题与处理\n已处理空提交日的提示。\n\n后续安排\n继续完善桌面端验证。'
+  return {
+    scenario,
+    repositories: [
+      { id: 1, path: 'D:/Preview/DevBrief', alias: 'DevBrief', enabled: true, createdAt: timestamp, updatedAt: timestamp },
+      { id: 2, path: 'D:/Preview/Intern-Tools', alias: '实习工具集', enabled: true, createdAt: timestamp, updatedAt: timestamp },
+    ],
+    authors: [
+      { id: 1, email: 'preview@example.com', username: '预览用户', aliases: ['测试别名'], createdAt: timestamp, updatedAt: timestamp },
+    ],
+    commits: createCommits(today, yesterday),
+    dailyReports: [daily(1, today, 'draft', content), daily(2, yesterday, 'archived', '完成历史页面、数据备份与恢复验证。')],
+    weeklyReports: [weekly(1, 'company', weekStart), weekly(2, 'school', weekStart)],
+    dailyCommitLinks: { [today]: [101], [yesterday]: [103] },
+    weeklySelected: { [`company:${weekStart}`]: [yesterday], [`school:${weekStart}`]: [yesterday] },
+    versions: [{ id: 1, reportType: 'daily', reportId: 1, content: '这是重新生成前保留的旧版日报。', modelRawOutput: '旧版输出', createdAt: timestamp }],
+    gitStatus: { available: true, path: 'git', version: 'git version 2.56.1（预览）', includeMerges: false, timeoutSeconds: 20 },
+    model: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', timeoutSeconds: 60, hasApiKey: true },
+    prompts: [
+      { id: 1, kind: 'daily', name: '默认公司日报', content: '仅依据 {{commits}} 和 {{manualInput}} 撰写 {{date}} 的{{reportType}}，不得虚构。', version: 1, active: true, createdAt: timestamp, updatedAt: timestamp },
+      { id: 2, kind: 'company', name: '默认公司周报', content: '依据 {{dailyReports}} 撰写公司周报，下周计划采用 {{nextWeekPlan}}。', version: 1, active: true, createdAt: timestamp, updatedAt: timestamp },
+      { id: 3, kind: 'school', name: '默认学校实习周报', content: '依据 {{dailyReports}} 和 {{manualInput}} 撰写学校实习周报。', version: 1, active: true, createdAt: timestamp, updatedAt: timestamp },
+    ],
+    reminderRules: [
+      { kind: 'daily', enabled: true, weekdays: [1, 2, 3, 4, 5], timeOfDay: '18:00', advanceMinutes: 20, catchUp: true, updatedAt: timestamp },
+      { kind: 'company', enabled: true, weekdays: [5], timeOfDay: '17:00', advanceMinutes: 30, catchUp: true, updatedAt: timestamp },
+      { kind: 'school', enabled: true, weekdays: [5], timeOfDay: '17:30', advanceMinutes: 30, catchUp: true, updatedAt: timestamp },
+    ],
+    reminderLogs: [{ id: 1, ruleKind: 'daily', targetPeriod: today, scheduledAt: timestamp, actualAt: timestamp, action: 'sent', detail: '按计划触发提醒（预览）。', createdAt: timestamp }],
+    autostart: false,
+  }
+}
+
+export function createPreviewState(scenario: PreviewScenario): PreviewState {
+  const state = baseState(scenario)
+  if (scenario === 'empty') {
+    state.repositories = []
+    state.authors = []
+    state.commits = []
+    state.dailyReports = []
+    state.weeklyReports = []
+    state.dailyCommitLinks = {}
+    state.weeklySelected = {}
+    state.versions = []
+    state.reminderLogs = []
+    state.model.hasApiKey = false
+  }
+  if (scenario === 'long') {
+    const longText = '这是一个用于检查长中文内容换行的虚构段落。'.repeat(40)
+    state.repositories[0].path = 'D:/Preview/这是一个特别长的中文目录名称/包含空格与 Unicode 的本地仓库路径/DevBrief'
+    state.repositories[0].alias = '一个用于验证侧栏和记录行不会溢出的超长仓库别名'
+    state.commits[0].subject = `处理超长提交说明、Unicode ✓ 与多行内容 ${longText}`
+    state.commits[0].body = `${state.commits[0].subject}\n\n${longText}`
+    state.dailyReports[0].content = longText
+    state.dailyReports[0].manualInput = longText
+    state.weeklyReports[0].stale = true
+    state.weeklyReports[0].status = 'draft'
+    state.weeklyReports[0].archivedAt = null
+  }
+  return state
+}

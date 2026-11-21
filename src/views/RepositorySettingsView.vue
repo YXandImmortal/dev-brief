@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getErrorMessage } from '../services/command'
+import { getErrorMessage, isStylePreview } from '../services/command'
 import {
   deleteAuthorIdentity,
   deleteRepository,
@@ -15,6 +15,7 @@ import {
 } from '../services/settingsService'
 import type { AuthorIdentity, GitStatus, Repository } from '../types/settings'
 
+const previewMode = isStylePreview()
 const repositories = ref<Repository[]>([])
 const authors = ref<AuthorIdentity[]>([])
 const gitStatus = ref<GitStatus | null>(null)
@@ -73,7 +74,11 @@ async function submitRepository() {
       path: repositoryForm.value.path,
       alias: repositoryForm.value.alias,
     })
-    successMessage.value = repositoryForm.value.id ? '仓库配置已更新。' : '仓库已添加并通过 Git 检测。'
+    successMessage.value = previewMode
+      ? '虚构仓库配置已更新，仅保留在内存中。'
+      : repositoryForm.value.id
+        ? '仓库配置已更新。'
+        : '仓库已添加并通过 Git 检测。'
     repositoryForm.value = { id: null, path: '', alias: '' }
     repositories.value = await listRepositories()
   } catch (error) {
@@ -120,7 +125,7 @@ async function submitAuthor() {
       username: authorForm.value.username,
       aliases: authorForm.value.aliases.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
     })
-    successMessage.value = '作者身份已保存。'
+    successMessage.value = previewMode ? '虚构作者身份已更新，仅保留在内存中。' : '作者身份已保存。'
     authorForm.value = { id: null, email: '', username: '', aliases: '' }
     authors.value = await listAuthorIdentities()
   } catch (error) {
@@ -158,7 +163,7 @@ async function submitGitSettings() {
   successMessage.value = ''
   try {
     gitStatus.value = await saveGitSettings(gitForm.value)
-    successMessage.value = 'Git 设置已保存并通过可用性检测。'
+    successMessage.value = previewMode ? '预览 Git 设置已更新，未执行真实检测。' : 'Git 设置已保存并通过可用性检测。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {

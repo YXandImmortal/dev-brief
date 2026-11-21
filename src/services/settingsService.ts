@@ -1,5 +1,5 @@
 import { open } from '@tauri-apps/plugin-dialog'
-import { command, requireDesktopBackend } from './command'
+import { command, isStylePreview, requireDesktopBackend, withPreviewOsFallback } from './command'
 import type {
   AuthorIdentity,
   AuthorIdentityInput,
@@ -17,6 +17,7 @@ import type {
 } from '../types/settings'
 
 export async function selectDirectory(title: string): Promise<string | null> {
+  if (isStylePreview()) return withPreviewOsFallback((module) => module.selectPreviewDirectory())
   requireDesktopBackend()
   return open({ title, directory: true, multiple: false })
 }
