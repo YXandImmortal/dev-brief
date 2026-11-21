@@ -504,6 +504,72 @@ mod tests {
     }
 
     #[test]
+    fn scans_multiple_repositories_without_cross_repository_deduplication() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("test.db")).unwrap();
+        storage
+            .save_author_identity(
+                None,
+                crate::models::AuthorIdentityInput {
+                    email: "dev@example.com".to_owned(),
+                    username: "测试用户".to_owned(),
+                    aliases: vec![],
+                },
+            )
+            .unwrap();
+        for (name, alias) in [
+            ("repo-a", "仓库 A"),
+            ("repo-b", "仓库 B"),
+            ("invalid", "失效仓库"),
+        ] {
+            let path = directory.path().join(name);
+            std::fs::create_dir(&path).unwrap();
+            if name != "invalid" {
+                git(&path, &["init", "-b", "main"]);
+                git(&path, &["config", "user.name", "测试用户"]);
+                git(&path, &["config", "user.email", "dev@example.com"]);
+                git(&path, &["config", "commit.gpgsign", "false"]);
+                commit(&path, "README.md", "相同提交", "2026-11-21T09:00:00+08:00");
+                if name == "repo-b" {
+                    git(&path, &["config", "user.name", "其他人员"]);
+                    git(&path, &["config", "user.email", "other@example.com"]);
+                    commit(
+                        &path,
+                        "other.txt",
+                        "非本人提交",
+                        "2026-11-21T10:00:00+08:00",
+                    );
+                }
+            }
+            storage
+                .save_repository(
+                    None,
+                    RepositoryInput {
+                        path: path.to_string_lossy().to_string(),
+                        alias: alias.to_owned(),
+                    },
+                )
+                .unwrap();
+        }
+        let result = scan_commits(&storage, "2026-11-21").unwrap();
+        assert_eq!(result.total_count, 2);
+        assert!(result.repositories.iter().any(|item| item.error.is_some()));
+        let commits: Vec<_> = result
+            .repositories
+            .iter()
+            .flat_map(|item| item.commits.iter())
+            .collect();
+        let hashes: HashSet<_> = commits.iter().map(|commit| &commit.commit_hash).collect();
+        let repository_ids: HashSet<_> =
+            commits.iter().map(|commit| commit.repository_id).collect();
+        assert_eq!(hashes.len(), 1);
+        assert_eq!(repository_ids.len(), 2);
+        assert!(commits
+            .iter()
+            .all(|commit| commit.author_email == "dev@example.com"));
+    }
+
+    #[test]
     fn invalid_repository_returns_an_error() {
         let directory = tempfile::tempdir().unwrap();
         let settings = GitSettingsInput {

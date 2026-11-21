@@ -1,6 +1,6 @@
 [package]
 name = "devbrief"
-version = "0.0.3"
+version = "0.1.0"
 description = "A local-first work report assistant"
 edition = "2021"
 

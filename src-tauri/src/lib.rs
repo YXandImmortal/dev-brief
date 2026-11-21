@@ -37,6 +37,10 @@ pub fn run() {
         })
         .setup(|app| {
             let database_path = app.path().app_data_dir()?.join("devbrief.db");
+            #[cfg(debug_assertions)]
+            let database_path = std::env::var_os("DEVBRIEF_TEST_DB")
+                .map(std::path::PathBuf::from)
+                .unwrap_or(database_path);
             let storage = Storage::open(database_path)
                 .map_err(|error| Box::new(error) as Box<dyn std::error::Error>)?;
             let autostart = storage.setting_bool("autostart", false)?;

@@ -10,7 +10,15 @@ export async function copyText(content: string): Promise<void> {
     return
   }
   requireDesktopBackend()
-  await writeText(content)
+  try {
+    await writeText(content)
+  } catch {
+    const error = {
+      code: 'clipboard_unavailable',
+      message: '无法访问 Windows 剪贴板，可能正被其他程序占用，请稍后重试。',
+    }
+    throw error
+  }
 }
 
 export async function exportText(
