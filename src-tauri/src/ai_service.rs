@@ -47,6 +47,15 @@ pub async fn generate_daily(
     storage: &Storage,
     input: GenerateDailyInput,
 ) -> Result<DailyReport, CommandError> {
+    let api_key = credential_service::api_key()?;
+    generate_daily_with_key(storage, input, &api_key).await
+}
+
+async fn generate_daily_with_key(
+    storage: &Storage,
+    input: GenerateDailyInput,
+    api_key: &str,
+) -> Result<DailyReport, CommandError> {
     if let Some(existing) = storage.get_daily_report(&input.report_date)? {
         if !existing.content.trim().is_empty() && !input.allow_overwrite {
             return Err(CommandError::service(
@@ -57,8 +66,7 @@ pub async fn generate_daily(
     }
     let preview = daily_preview(storage, &input)?;
     let settings = storage.model_settings(true)?;
-    let api_key = credential_service::api_key()?;
-    let output = request_chat(&settings, &api_key, &preview.prompt).await?;
+    let output = request_chat(&settings, api_key, &preview.prompt).await?;
     storage.save_daily_generation(DailyGenerationRecord {
         report_date: input.report_date,
         manual_input: input.manual_input,
@@ -154,6 +162,15 @@ pub(crate) fn validate_model_url(settings: &ModelSettings) -> Result<(), Command
     Ok(())
 }
 
+fn http_client(settings: &ModelSettings) -> Result<reqwest::Client, CommandError> {
+    let builder = reqwest::Client::builder().timeout(Duration::from_secs(settings.timeout_seconds));
+    #[cfg(test)]
+    let builder = builder.danger_accept_invalid_certs(true);
+    builder
+        .build()
+        .map_err(|_| CommandError::service("network_error", "无法初始化网络客户端。"))
+}
+
 pub(crate) async fn request_chat(
     settings: &ModelSettings,
     api_key: &str,
@@ -164,10 +181,7 @@ pub(crate) async fn request_chat(
         "{}/chat/completions",
         settings.base_url.trim_end_matches('/')
     );
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(settings.timeout_seconds))
-        .build()
-        .map_err(|_| CommandError::service("network_error", "无法初始化网络客户端。"))?;
+    let client = http_client(settings)?;
     let response = client
         .post(endpoint)
         .bearer_auth(api_key)
@@ -197,10 +211,10 @@ pub(crate) async fn request_chat(
             }
         })?;
     let status = response.status();
-    let body = response.json::<Value>().await.map_err(|_| {
+    let body = response.text().await.map_err(|_| {
         CommandError::service(
             "invalid_response",
-            "DeepSeek 返回了无法解析的响应，请稍后重试或检查兼容接口。",
+            "DeepSeek 返回了无法读取的响应，请稍后重试或检查兼容接口。",
         )
     })?;
     if !status.is_success() {
@@ -220,6 +234,12 @@ pub(crate) async fn request_chat(
         };
         return Err(CommandError::service(code, message));
     }
+    let body: Value = serde_json::from_str(&body).map_err(|_| {
+        CommandError::service(
+            "invalid_response",
+            "DeepSeek 返回了无法解析的响应，请稍后重试或检查兼容接口。",
+        )
+    })?;
     body.get("choices")
         .and_then(Value::as_array)
         .and_then(|choices| choices.first())
@@ -240,6 +260,13 @@ pub(crate) async fn request_chat(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::ModelSettingsInput;
+    use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+    use rustls::{ServerConfig, ServerConnection, StreamOwned};
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::Arc;
+    use std::thread;
 
     #[test]
     fn replaces_known_variables_and_handles_empty_values() {
@@ -254,5 +281,99 @@ mod tests {
         );
         assert_eq!(rendered, "日期：2026-11-21\n提交：（无提交）\n空值：");
         assert!(variables.is_empty());
+    }
+
+    #[test]
+    fn generates_a_draft_from_an_https_compatible_api() {
+        let (base_url, server) = mock_deepseek_server();
+        assert_eq!(reqwest::Url::parse(&base_url).unwrap().scheme(), "https");
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("test.db")).unwrap();
+        storage
+            .save_model_settings(ModelSettingsInput {
+                base_url,
+                model: "mock-model".to_owned(),
+                timeout_seconds: 5,
+            })
+            .unwrap();
+        let report = tauri::async_runtime::block_on(async {
+            generate_daily_with_key(
+                &storage,
+                GenerateDailyInput {
+                    report_date: "2026-11-21".to_owned(),
+                    manual_input: "联调测试".to_owned(),
+                    commit_ids: vec![],
+                    allow_overwrite: false,
+                },
+                "synthetic-test-key",
+            )
+            .await
+        })
+        .unwrap();
+        server.join().unwrap();
+        assert_eq!(report.content, "今日工作\n完成本地模拟生成。");
+        assert_eq!(
+            report.model_raw_output.as_deref(),
+            Some("今日工作\n完成本地模拟生成。")
+        );
+        assert_eq!(report.model_name.as_deref(), Some("mock-model"));
+        assert_eq!(report.status, "draft");
+        assert!(report.archived_at.is_none());
+        assert!(report.prompt_snapshot.unwrap().contains("联调测试"));
+    }
+
+    fn mock_deepseek_server() -> (String, thread::JoinHandle<()>) {
+        let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
+        let certificate: CertificateDer<'static> = certified.cert.der().clone();
+        let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
+            certified.signing_key.serialize_der(),
+        ));
+        let config = ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![certificate], key)
+            .unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let connection = ServerConnection::new(Arc::new(config)).unwrap();
+            let mut tls = StreamOwned::new(connection, stream);
+            let mut request = Vec::new();
+            let mut buffer = [0_u8; 4096];
+            while !request_complete(&request) {
+                match tls.read(&mut buffer) {
+                    Ok(0) | Err(_) => break,
+                    Ok(read) => request.extend_from_slice(&buffer[..read]),
+                }
+            }
+            let request_text = String::from_utf8_lossy(&request);
+            assert!(request_text.contains("mock-model"));
+            assert!(request_text.contains("联调测试"));
+            let body = r#"{"choices":[{"message":{"content":"今日工作\n完成本地模拟生成。"}}]}"#;
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            tls.write_all(response.as_bytes()).unwrap();
+            tls.flush().unwrap();
+        });
+        (format!("https://localhost:{}", address.port()), server)
+    }
+
+    fn request_complete(request: &[u8]) -> bool {
+        let Some(header_end) = request.windows(4).position(|window| window == b"\r\n\r\n") else {
+            return false;
+        };
+        let headers = String::from_utf8_lossy(&request[..header_end]).to_lowercase();
+        let content_length = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        request.len() >= header_end + 4 + content_length
     }
 }

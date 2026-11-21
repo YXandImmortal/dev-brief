@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
@@ -21,6 +22,8 @@ const savingKind = ref<ReminderKind | null>(null)
 const testing = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const originalRules = ref('[]')
+const hasUnsavedRuleChanges = computed(() => JSON.stringify(rules.value) !== originalRules.value)
 const weekdayNames = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
 const kindLabels: Record<ReminderKind, string> = {
   daily: '日报提醒',
@@ -38,6 +41,7 @@ async function load() {
       getAutostartEnabled(),
     ])
     rules.value = ruleData
+    originalRules.value = JSON.stringify(ruleData)
     logs.value = logData
     autostart.value = autostartEnabled
   } catch (error) {
@@ -59,6 +63,7 @@ async function save(rule: ReminderRule) {
       advanceMinutes: rule.advanceMinutes,
       catchUp: rule.catchUp,
     })
+    originalRules.value = JSON.stringify(rules.value)
     successMessage.value = `${kindLabels[rule.kind]}已保存，后续计划触发将使用新规则。`
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
@@ -99,6 +104,10 @@ async function testNotification() {
     testing.value = false
   }
 }
+
+onBeforeRouteLeave(() => {
+  return !hasUnsavedRuleChanges.value || window.confirm('提醒规则有未保存修改，确定离开吗？')
+})
 
 onMounted(load)
 </script>

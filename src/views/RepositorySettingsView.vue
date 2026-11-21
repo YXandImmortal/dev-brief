@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
   deleteAuthorIdentity,
@@ -26,6 +27,16 @@ const loading = ref(true)
 const saving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const originalGitSettings = ref('{}')
+const hasUnsavedChanges = computed(
+  () =>
+    repositoryForm.value.path.trim().length > 0 ||
+    repositoryForm.value.alias.trim().length > 0 ||
+    authorForm.value.email.trim().length > 0 ||
+    authorForm.value.username.trim().length > 0 ||
+    authorForm.value.aliases.trim().length > 0 ||
+    JSON.stringify(gitForm.value) !== originalGitSettings.value,
+)
 
 async function load() {
   loading.value = true
@@ -44,6 +55,7 @@ async function load() {
       includeMerges: status.includeMerges,
       timeoutSeconds: status.timeoutSeconds,
     }
+    originalGitSettings.value = JSON.stringify(gitForm.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -163,6 +175,7 @@ async function submitGitSettings() {
   successMessage.value = ''
   try {
     gitStatus.value = await saveGitSettings(gitForm.value)
+    originalGitSettings.value = JSON.stringify(gitForm.value)
     successMessage.value = previewMode ? '预览 Git 设置已更新，未执行真实检测。' : 'Git 设置已保存并通过可用性检测。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
@@ -170,6 +183,10 @@ async function submitGitSettings() {
     saving.value = false
   }
 }
+
+onBeforeRouteLeave(() => {
+  return !hasUnsavedChanges.value || window.confirm('仓库或作者配置有未保存修改，确定离开吗？')
+})
 
 onMounted(load)
 </script>
