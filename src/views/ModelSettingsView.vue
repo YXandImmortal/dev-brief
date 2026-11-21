@@ -286,7 +286,7 @@ onMounted(load)
           </button>
           <button
             v-if="modelForm.hasApiKey"
-            class="text-button danger-text"
+            class="danger-button"
             type="button"
             :disabled="saving"
             @click="clearApiKey"

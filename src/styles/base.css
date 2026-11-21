@@ -57,6 +57,8 @@ textarea::placeholder { color: #96a3a9; }
 .primary-button:hover:not(:disabled) { background: #1f6a5d; }
 .secondary-button { color: #285f56; background: #fff; border: 1px solid #a9c8c1; }
 .secondary-button:hover:not(:disabled) { background: #f0f8f6; }
+.danger-button { min-width: 108px; padding: 9px 16px; color: #a34747; font-weight: 600; background: #ffffff; border: 1px solid #d8a9a9; border-radius: 7px; }
+.danger-button:hover:not(:disabled) { background: #fff3f2; border-color: #c78888; }
 .text-button { padding: 6px 8px; color: #277d6e; font-size: 13px; background: transparent; border: 0; border-radius: 5px; }
 .text-button:hover { background: #edf6f4; }
 .danger-text { color: #a34747; }
