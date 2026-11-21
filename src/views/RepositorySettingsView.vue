@@ -1,0 +1,457 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { getErrorMessage } from '../services/command'
+import {
+  deleteAuthorIdentity,
+  deleteRepository,
+  getGitStatus,
+  listAuthorIdentities,
+  listRepositories,
+  saveAuthorIdentity,
+  saveGitSettings,
+  saveRepository,
+  selectDirectory,
+  setRepositoryEnabled,
+} from '../services/settingsService'
+import type { AuthorIdentity, GitStatus, Repository } from '../types/settings'
+
+const repositories = ref<Repository[]>([])
+const authors = ref<AuthorIdentity[]>([])
+const gitStatus = ref<GitStatus | null>(null)
+const repositoryForm = ref({ id: null as number | null, path: '', alias: '' })
+const authorForm = ref({ id: null as number | null, email: '', username: '', aliases: '' })
+const gitForm = ref({ gitPath: '', includeMerges: false, timeoutSeconds: 20 })
+const loading = ref(true)
+const saving = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
+
+async function load() {
+  loading.value = true
+  errorMessage.value = ''
+  try {
+    const [repositoryData, authorData, status] = await Promise.all([
+      listRepositories(),
+      listAuthorIdentities(),
+      getGitStatus(),
+    ])
+    repositories.value = repositoryData
+    authors.value = authorData
+    gitStatus.value = status
+    gitForm.value = {
+      gitPath: status.path === 'git' ? '' : status.path,
+      includeMerges: status.includeMerges,
+      timeoutSeconds: status.timeoutSeconds,
+    }
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function chooseRepository() {
+  try {
+    const path = await selectDirectory('选择本地 Git 仓库')
+    if (path) {
+      repositoryForm.value.path = path
+      if (!repositoryForm.value.alias) {
+        repositoryForm.value.alias = path.split(/[\\/]/).filter(Boolean).pop() || '本地仓库'
+      }
+    }
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function submitRepository() {
+  saving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    await saveRepository(repositoryForm.value.id, {
+      path: repositoryForm.value.path,
+      alias: repositoryForm.value.alias,
+    })
+    successMessage.value = repositoryForm.value.id ? '仓库配置已更新。' : '仓库已添加并通过 Git 检测。'
+    repositoryForm.value = { id: null, path: '', alias: '' }
+    repositories.value = await listRepositories()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+  }
+}
+
+function editRepository(repository: Repository) {
+  repositoryForm.value = { id: repository.id, path: repository.path, alias: repository.alias }
+}
+
+async function toggleRepository(repository: Repository, event: Event) {
+  const enabled = (event.target as HTMLInputElement).checked
+  try {
+    await setRepositoryEnabled(repository.id, enabled)
+    repository.enabled = enabled
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function removeRepository(repository: Repository) {
+  if (!window.confirm(`确定移除“${repository.alias}”吗？已归档报告会保留，相关提交快照将删除。`)) {
+    return
+  }
+  try {
+    await deleteRepository(repository.id)
+    repositories.value = await listRepositories()
+    successMessage.value = '仓库配置已移除。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function submitAuthor() {
+  saving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    await saveAuthorIdentity(authorForm.value.id, {
+      email: authorForm.value.email,
+      username: authorForm.value.username,
+      aliases: authorForm.value.aliases.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
+    })
+    successMessage.value = '作者身份已保存。'
+    authorForm.value = { id: null, email: '', username: '', aliases: '' }
+    authors.value = await listAuthorIdentities()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+  }
+}
+
+function editAuthor(author: AuthorIdentity) {
+  authorForm.value = {
+    id: author.id,
+    email: author.email,
+    username: author.username,
+    aliases: author.aliases.join('，'),
+  }
+}
+
+async function removeAuthor(author: AuthorIdentity) {
+  if (!window.confirm(`确定删除作者身份“${author.email}”吗？`)) {
+    return
+  }
+  try {
+    await deleteAuthorIdentity(author.id)
+    authors.value = await listAuthorIdentities()
+    successMessage.value = '作者身份已删除。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function submitGitSettings() {
+  saving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    gitStatus.value = await saveGitSettings(gitForm.value)
+    successMessage.value = 'Git 设置已保存并通过可用性检测。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <div class="settings-page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">
+          本地采集配置
+        </p>
+        <h2>仓库和作者</h2>
+        <p>只扫描明确配置的本地仓库，Git 操作全程只读。</p>
+      </div>
+    </header>
+
+    <div
+      v-if="errorMessage"
+      class="message error-message"
+      role="alert"
+    >
+      {{ errorMessage }}
+    </div>
+    <div
+      v-if="successMessage"
+      class="message success-message"
+      role="status"
+    >
+      {{ successMessage }}
+    </div>
+    <div
+      v-if="loading"
+      class="state-panel"
+    >
+      正在读取仓库与作者配置…
+    </div>
+
+    <template v-else>
+      <section class="settings-card">
+        <div class="card-heading">
+          <div>
+            <h3>Git 可执行文件</h3>
+            <p>留空时自动检测 PATH 中的 Git；也可指定 git.exe 的完整路径。</p>
+          </div>
+          <span
+            class="status-tag"
+            :class="gitStatus?.available ? 'archived' : 'draft'"
+          >
+            {{ gitStatus?.available ? '可用' : '不可用' }}
+          </span>
+        </div>
+        <p class="muted-text">
+          {{ gitStatus?.version }}
+        </p>
+        <form
+          class="form-grid"
+          @submit.prevent="submitGitSettings"
+        >
+          <label class="form-field full-width">
+            <span>Git 路径</span>
+            <input
+              v-model="gitForm.gitPath"
+              type="text"
+              placeholder="例如 C:\Program Files\Git\cmd\git.exe"
+            >
+          </label>
+          <label class="form-field">
+            <span>命令超时（秒）</span>
+            <input
+              v-model.number="gitForm.timeoutSeconds"
+              type="number"
+              min="5"
+              max="120"
+              required
+            >
+          </label>
+          <label class="checkbox-field">
+            <input
+              v-model="gitForm.includeMerges"
+              type="checkbox"
+            >
+            默认勾选合并提交
+          </label>
+          <div class="form-actions full-width">
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="saving"
+            >
+              保存并检测
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="settings-card">
+        <div class="card-heading">
+          <div>
+            <h3>本地仓库</h3>
+            <p>添加时会确认 Git 根目录；扫描覆盖本地分支，不执行联网或写操作。</p>
+          </div>
+          <span class="count-badge">{{ repositories.length }} 个</span>
+        </div>
+        <form
+          class="form-grid"
+          @submit.prevent="submitRepository"
+        >
+          <label class="form-field">
+            <span>显示别名</span>
+            <input
+              v-model="repositoryForm.alias"
+              type="text"
+              maxlength="80"
+              required
+              placeholder="例如 实习项目"
+            >
+          </label>
+          <label class="form-field path-field">
+            <span>仓库路径</span>
+            <input
+              v-model="repositoryForm.path"
+              type="text"
+              required
+              placeholder="选择或输入本地仓库目录"
+            >
+          </label>
+          <div class="form-actions inline-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              @click="chooseRepository"
+            >
+              选择目录
+            </button>
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="saving"
+            >
+              {{ repositoryForm.id ? '保存修改' : '添加仓库' }}
+            </button>
+            <button
+              v-if="repositoryForm.id"
+              class="text-button"
+              type="button"
+              @click="repositoryForm = { id: null, path: '', alias: '' }"
+            >
+              取消编辑
+            </button>
+          </div>
+        </form>
+        <div
+          v-if="repositories.length"
+          class="record-list"
+        >
+          <article
+            v-for="repository in repositories"
+            :key="repository.id"
+            class="record-row"
+          >
+            <div class="record-main">
+              <strong>{{ repository.alias }}</strong>
+              <span>{{ repository.path }}</span>
+            </div>
+            <label class="switch-label">
+              <input
+                type="checkbox"
+                :checked="repository.enabled"
+                @change="toggleRepository(repository, $event)"
+              >
+              {{ repository.enabled ? '启用' : '停用' }}
+            </label>
+            <button
+              class="text-button"
+              type="button"
+              @click="editRepository(repository)"
+            >
+              编辑
+            </button>
+            <button
+              class="text-button danger-text"
+              type="button"
+              @click="removeRepository(repository)"
+            >
+              移除
+            </button>
+          </article>
+        </div>
+        <p
+          v-else
+          class="empty-text"
+        >
+          尚未配置仓库。配置仓库和作者后即可扫描提交。
+        </p>
+      </section>
+
+      <section class="settings-card">
+        <div class="card-heading">
+          <div>
+            <h3>作者身份</h3>
+            <p>邮箱用于可靠匹配；用户名和别名用于补充识别 Git 中的名称变化。</p>
+          </div>
+          <span class="count-badge">{{ authors.length }} 个</span>
+        </div>
+        <form
+          class="form-grid three-columns"
+          @submit.prevent="submitAuthor"
+        >
+          <label class="form-field">
+            <span>作者邮箱</span>
+            <input
+              v-model="authorForm.email"
+              type="email"
+              required
+              placeholder="you@example.com"
+            >
+          </label>
+          <label class="form-field">
+            <span>用户名</span>
+            <input
+              v-model="authorForm.username"
+              type="text"
+              placeholder="Git 用户名（可选）"
+            >
+          </label>
+          <label class="form-field">
+            <span>别名</span>
+            <input
+              v-model="authorForm.aliases"
+              type="text"
+              placeholder="多个别名用逗号分隔"
+            >
+          </label>
+          <div class="form-actions full-width">
+            <button
+              class="primary-button"
+              type="submit"
+              :disabled="saving"
+            >
+              {{ authorForm.id ? '保存作者' : '添加作者' }}
+            </button>
+            <button
+              v-if="authorForm.id"
+              class="text-button"
+              type="button"
+              @click="authorForm = { id: null, email: '', username: '', aliases: '' }"
+            >
+              取消编辑
+            </button>
+          </div>
+        </form>
+        <div
+          v-if="authors.length"
+          class="record-list"
+        >
+          <article
+            v-for="author in authors"
+            :key="author.id"
+            class="record-row"
+          >
+            <div class="record-main">
+              <strong>{{ author.email }}</strong>
+              <span>{{ [author.username, ...author.aliases].filter(Boolean).join('、') || '未配置名称别名' }}</span>
+            </div>
+            <button
+              class="text-button"
+              type="button"
+              @click="editAuthor(author)"
+            >
+              编辑
+            </button>
+            <button
+              class="text-button danger-text"
+              type="button"
+              @click="removeAuthor(author)"
+            >
+              删除
+            </button>
+          </article>
+        </div>
+        <p
+          v-else
+          class="empty-text"
+        >
+          至少配置一个作者邮箱，避免把他人提交写入报告。
+        </p>
+      </section>
+    </template>
+  </div>
+</template>

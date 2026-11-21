@@ -1,0 +1,22 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+import TodayView from './views/TodayView.vue'
+import RepositorySettingsView from './views/RepositorySettingsView.vue'
+import ModelSettingsView from './views/ModelSettingsView.vue'
+import WeeklyView from './views/WeeklyView.vue'
+import DailyHistoryView from './views/DailyHistoryView.vue'
+import ReminderSettingsView from './views/ReminderSettingsView.vue'
+import DataSettingsView from './views/DataSettingsView.vue'
+
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/', name: 'today', component: TodayView },
+    { path: '/weekly', name: 'weekly', component: WeeklyView },
+    { path: '/daily-history', name: 'daily-history', component: DailyHistoryView },
+    { path: '/reminders', name: 'reminders', component: ReminderSettingsView },
+    { path: '/data', name: 'data', component: DataSettingsView },
+    { path: '/repositories', name: 'repositories', component: RepositorySettingsView },
+    { path: '/model', name: 'model', component: ModelSettingsView },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ],
+})

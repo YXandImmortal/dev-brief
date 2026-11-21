@@ -1,0 +1,49 @@
+import { open, save } from '@tauri-apps/plugin-dialog'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { command, requireDesktopBackend } from './command'
+import type { OperationResult } from '../types/settings'
+import { toLocalDateKey } from '../domain/date'
+
+export async function copyText(content: string): Promise<void> {
+  requireDesktopBackend()
+  await writeText(content)
+}
+
+export async function exportText(
+  content: string,
+  suggestedName: string,
+  format: 'txt' | 'md',
+): Promise<OperationResult | null> {
+  requireDesktopBackend()
+  const path = await save({
+    defaultPath: `${suggestedName}.${format}`,
+    filters: [{ name: format === 'md' ? 'Markdown' : 'UTF-8 文本', extensions: [format] }],
+  })
+  if (!path) return null
+  return command<OperationResult>('export_text', { content, path, format })
+}
+
+export async function backupDatabase(): Promise<OperationResult | null> {
+  requireDesktopBackend()
+  const path = await save({
+    defaultPath: `DevBrief-backup-${toLocalDateKey(new Date())}.db`,
+    filters: [{ name: 'DevBrief SQLite 备份', extensions: ['db'] }],
+  })
+  if (!path) return null
+  return command<OperationResult>('backup_database', { path })
+}
+
+export async function chooseDatabaseBackup(): Promise<string | null> {
+  requireDesktopBackend()
+  const path = await open({
+    title: '选择 DevBrief 数据库备份',
+    multiple: false,
+    directory: false,
+    filters: [{ name: 'DevBrief SQLite 备份', extensions: ['db'] }],
+  })
+  return path && !Array.isArray(path) ? path : null
+}
+
+export function restoreDatabase(path: string): Promise<OperationResult> {
+  return command<OperationResult>('restore_database', { path })
+}

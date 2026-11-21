@@ -1,0 +1,500 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import AppModal from '../components/AppModal.vue'
+import CommitPicker from '../components/CommitPicker.vue'
+import { formatDateTime, toLocalDateKey } from '../domain/date'
+import { hasArchivableContent } from '../domain/report'
+import { getErrorMessage } from '../services/command'
+import { scanGitCommits } from '../services/gitService'
+import {
+  archiveDailyReport,
+  generateDailyReport,
+  getDailyReport,
+  listDailyCommits,
+  previewDailyGeneration,
+  saveDailyReport,
+} from '../services/reportService'
+import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
+import type { DailyReport, GenerateDailyInput, GenerationPreview } from '../types/report'
+
+const route = useRoute()
+
+type LoadState = 'loading' | 'ready' | 'error'
+type SaveState = 'idle' | 'saving' | 'saved' | 'error'
+
+const reportDate = ref(toLocalDateKey(new Date()))
+const report = ref<DailyReport | null>(null)
+const manualInput = ref('')
+const content = ref('')
+const commits = ref<CommitSnapshot[]>([])
+const repositories = ref<RepositoryScanResult[]>([])
+const selectedCommitIds = ref<number[]>([])
+const loadState = ref<LoadState>('loading')
+const saveState = ref<SaveState>('idle')
+const isDirty = ref(false)
+const isSaving = ref(false)
+const isArchiving = ref(false)
+const scanning = ref(false)
+const loadingPreview = ref(false)
+const isGenerating = ref(false)
+const preview = ref<GenerationPreview | null>(null)
+const previewOpen = ref(false)
+const errorMessage = ref('')
+const successMessage = ref('')
+
+let saveAfterCurrent = false
+let editRevision = 0
+let acceptsEdits = false
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+const reportDateText = computed(() =>
+  new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  }).format(new Date(`${reportDate.value}T00:00:00`)),
+)
+const updatedAtText = computed(() => (report.value ? formatDateTime(report.value.updatedAt) : '—'))
+const busy = computed(() => isGenerating.value || isArchiving.value)
+const canSave = computed(
+  () => loadState.value === 'ready' && isDirty.value && !isSaving.value && !busy.value,
+)
+const canArchive = computed(
+  () =>
+    loadState.value === 'ready' &&
+    report.value?.status === 'draft' &&
+    hasArchivableContent(content.value) &&
+    !isDirty.value &&
+    !isSaving.value &&
+    !busy.value,
+)
+const saveStateText = computed(() => {
+  if (saveState.value === 'saving') return '正在保存到本地…'
+  if (saveState.value === 'error') return '保存失败，编辑内容仍保留在当前页面'
+  if (isDirty.value) return '有未保存修改'
+  if (saveState.value === 'saved') return '已保存到本地 SQLite'
+  return '编辑、勾选变化后将自动保存'
+})
+
+function clearSaveTimer() {
+  if (saveTimer !== undefined) {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+  }
+}
+
+function applyReport(value: DailyReport) {
+  acceptsEdits = false
+  report.value = value
+  reportDate.value = value.reportDate
+  manualInput.value = value.manualInput
+  content.value = value.content
+  acceptsEdits = true
+  isDirty.value = false
+  editRevision = 0
+}
+
+async function loadReport() {
+  clearSaveTimer()
+  acceptsEdits = false
+  loadState.value = 'loading'
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const [daily, dailyCommits] = await Promise.all([
+      getDailyReport(reportDate.value),
+      listDailyCommits(reportDate.value),
+    ])
+    applyReport(daily)
+    commits.value = dailyCommits
+    selectedCommitIds.value = dailyCommits.map((commit) => commit.id)
+    repositories.value = []
+    saveState.value = 'idle'
+    loadState.value = 'ready'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+    loadState.value = 'error'
+  }
+}
+
+async function changeDate() {
+  if (isDirty.value && loadState.value === 'ready') {
+    await persistDraft()
+  }
+  await loadReport()
+}
+
+function scheduleSave(delay = 600) {
+  clearSaveTimer()
+  saveTimer = setTimeout(() => void persistDraft(), delay)
+}
+
+async function persistDraft() {
+  if (!report.value || loadState.value !== 'ready' || busy.value) return
+  if (isSaving.value) {
+    saveAfterCurrent = true
+    return
+  }
+  clearSaveTimer()
+  isSaving.value = true
+  saveState.value = 'saving'
+  errorMessage.value = ''
+  const revision = editRevision
+  const input = {
+    reportDate: report.value.reportDate,
+    manualInput: manualInput.value,
+    content: content.value,
+    commitIds: selectedCommitIds.value,
+  }
+  let succeeded = false
+  try {
+    const saved = await saveDailyReport(input)
+    succeeded = true
+    report.value = { ...saved, manualInput: manualInput.value, content: content.value }
+    if (editRevision === revision) {
+      isDirty.value = false
+      saveState.value = 'saved'
+    }
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+    saveState.value = 'error'
+  } finally {
+    isSaving.value = false
+    if (succeeded && (saveAfterCurrent || editRevision !== revision)) {
+      saveAfterCurrent = false
+      saveState.value = 'idle'
+      scheduleSave(0)
+    }
+  }
+}
+
+async function scan() {
+  scanning.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const result = await scanGitCommits(reportDate.value)
+    repositories.value = result.repositories
+    commits.value = result.repositories.flatMap((item) => item.commits)
+    selectedCommitIds.value = commits.value.filter((commit) => commit.selected).map((commit) => commit.id)
+    successMessage.value = `扫描完成，共找到 ${result.totalCount} 条符合条件的提交。`
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    scanning.value = false
+  }
+}
+
+function generationInput(allowOverwrite: boolean): GenerateDailyInput {
+  return {
+    reportDate: reportDate.value,
+    manualInput: manualInput.value,
+    commitIds: selectedCommitIds.value,
+    allowOverwrite,
+  }
+}
+
+async function openPreview() {
+  loadingPreview.value = true
+  errorMessage.value = ''
+  try {
+    preview.value = await previewDailyGeneration(generationInput(false))
+    previewOpen.value = true
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    loadingPreview.value = false
+  }
+}
+
+async function generate() {
+  const hasExistingDraft = !content.value.trim().length ? false : true
+  if (
+    hasExistingDraft &&
+    !window.confirm('重新生成会将当前稿件保存为历史版本，并回到待审核草稿状态。是否继续？')
+  ) {
+    return
+  }
+  isGenerating.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const generated = await generateDailyReport(generationInput(hasExistingDraft))
+    applyReport(generated)
+    saveState.value = 'saved'
+    previewOpen.value = false
+    successMessage.value = '草稿已生成并保存，请核对事实、编辑后主动归档。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    isGenerating.value = false
+  }
+}
+
+async function archiveReport() {
+  if (!report.value || !canArchive.value) return
+  if (!window.confirm('请确认已核对日报内容。归档仅表示本地审核完成，是否继续？')) return
+  isArchiving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    applyReport(await archiveDailyReport(report.value.reportDate))
+    saveState.value = 'saved'
+    successMessage.value = '日报已归档，可用于生成公司周报或学校周报。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    isArchiving.value = false
+  }
+}
+
+watch(
+  [manualInput, content, selectedCommitIds],
+  () => {
+    if (!acceptsEdits) return
+    editRevision += 1
+    isDirty.value = true
+    saveState.value = 'idle'
+    successMessage.value = ''
+    scheduleSave()
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => route.query.date,
+  (date) => {
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date !== reportDate.value) {
+      reportDate.value = date
+      void loadReport()
+    }
+  },
+)
+
+onMounted(() => {
+  if (typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date)) {
+    reportDate.value = route.query.date
+  }
+  void loadReport()
+})
+onBeforeUnmount(clearSaveTimer)
+</script>
+
+<template>
+  <div class="today-page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">
+          今日工作台
+        </p>
+        <h2>{{ reportDateText }}</h2>
+        <p>提交只是事实来源之一，会议、联调、学习和未提交工作请手工补充。</p>
+      </div>
+      <div class="header-actions">
+        <input
+          v-model="reportDate"
+          class="date-input"
+          type="date"
+          :max="toLocalDateKey(new Date())"
+          @change="changeDate"
+        >
+        <span
+          v-if="report"
+          class="status-tag"
+          :class="report.status"
+        >
+          {{ report.status === 'archived' ? '已归档' : '草稿' }}
+        </span>
+      </div>
+    </header>
+
+    <div
+      v-if="loadState === 'loading'"
+      class="state-panel"
+    >
+      正在读取日报与已选材料…
+    </div>
+    <div
+      v-else-if="loadState === 'error'"
+      class="state-panel error-panel"
+      role="alert"
+    >
+      <strong>日报读取失败</strong>
+      <p>{{ errorMessage }}</p>
+      <button
+        class="secondary-button"
+        type="button"
+        @click="loadReport"
+      >
+        重新加载
+      </button>
+    </div>
+
+    <template v-else>
+      <section
+        class="summary-grid"
+        aria-label="日报摘要"
+      >
+        <div class="summary-card">
+          <span>保存位置</span><strong>本机 SQLite</strong>
+        </div>
+        <div class="summary-card">
+          <span>最近更新</span><strong>{{ updatedAtText }}</strong>
+        </div>
+        <div class="summary-card">
+          <span>审核方式</span><strong>用户主动归档</strong>
+        </div>
+      </section>
+      <div
+        v-if="errorMessage"
+        class="message error-message"
+        role="alert"
+      >
+        {{ errorMessage }}
+      </div>
+      <div
+        v-if="successMessage"
+        class="message success-message"
+        role="status"
+      >
+        {{ successMessage }}
+      </div>
+
+      <div class="scan-toolbar">
+        <p>扫描不会修改仓库、分支、索引或提交历史。</p>
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="scanning || busy"
+          @click="scan"
+        >
+          {{ scanning ? '正在扫描…' : '扫描当天提交' }}
+        </button>
+      </div>
+      <CommitPicker
+        v-model="selectedCommitIds"
+        :commits="commits"
+        :repositories="repositories"
+        :scanning="scanning"
+        :disabled="busy"
+      />
+
+      <section class="settings-card">
+        <div class="field-group">
+          <label for="manual-input">手工工作内容</label>
+          <p class="field-help">
+            记录 Git 无法体现的会议、联调、学习、调试和问题处理等事实。
+          </p>
+          <textarea
+            id="manual-input"
+            v-model="manualInput"
+            rows="5"
+            maxlength="20000"
+            :disabled="busy"
+            placeholder="例如：与前端联调日报接口，处理空提交日的展示问题。"
+          />
+        </div>
+        <div class="generation-bar">
+          <p>生成前可检查实际提示词和发送材料，不包含源代码或 Git diff。</p>
+          <button
+            class="primary-button"
+            type="button"
+            :disabled="loadingPreview || busy || isSaving"
+            @click="openPreview"
+          >
+            {{ loadingPreview ? '正在组装…' : '预览发送内容并生成' }}
+          </button>
+        </div>
+        <div class="field-group">
+          <label for="report-content">日报草稿</label>
+          <p class="field-help">
+            模型只生成草稿；你可以直接编辑，归档始终需要主动确认。
+          </p>
+          <textarea
+            id="report-content"
+            v-model="content"
+            class="report-editor"
+            rows="12"
+            maxlength="100000"
+            :disabled="busy"
+            placeholder="可手工填写，或通过上方按钮生成草稿。"
+          />
+        </div>
+        <div class="editor-footer">
+          <span
+            class="save-state"
+            :class="{ error: saveState === 'error' }"
+            role="status"
+          >{{ saveStateText }}</span>
+          <button
+            class="secondary-button"
+            type="button"
+            :disabled="!canSave"
+            @click="persistDraft"
+          >
+            {{ isSaving ? '保存中…' : '立即保存' }}
+          </button>
+        </div>
+      </section>
+
+      <section class="archive-card">
+        <div>
+          <h3>审核与归档</h3>
+          <p>{{ report?.status === 'archived' ? '已在本地归档；再次修改会记录新的更新时间，并将相关周报标记为源日报已变化。' : '请等待保存完成并核对事实后归档；归档不代表已提交到公司。' }}</p>
+        </div>
+        <button
+          class="primary-button"
+          type="button"
+          :disabled="!canArchive"
+          @click="archiveReport"
+        >
+          {{ isArchiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
+        </button>
+      </section>
+    </template>
+
+    <AppModal
+      :open="previewOpen"
+      title="确认发送给 DeepSeek 的内容"
+      wide
+      @close="previewOpen = false"
+    >
+      <template v-if="preview">
+        <div class="preview-meta">
+          <span>模型：<strong>{{ preview.model }}</strong></span>
+          <span>提示词版本：<strong>v{{ preview.templateVersion }}</strong></span>
+          <span>报告日期：<strong>{{ reportDate }}</strong></span>
+        </div>
+        <h4>完整提示词</h4>
+        <pre class="prompt-preview">{{ preview.prompt }}</pre>
+        <details class="materials-details">
+          <summary>查看结构化发送材料</summary>
+          <pre class="prompt-preview">{{ preview.materials }}</pre>
+        </details>
+        <p class="field-help">
+          确认生成后，网络成功才会保存新草稿；失败不会改变当前内容。
+        </p>
+      </template>
+      <template #actions>
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="isGenerating"
+          @click="previewOpen = false"
+        >
+          取消
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          :disabled="isGenerating"
+          @click="generate"
+        >
+          {{ isGenerating ? '正在生成，请稍候…' : '确认生成草稿' }}
+        </button>
+      </template>
+    </AppModal>
+  </div>
+</template>

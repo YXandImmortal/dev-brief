@@ -1,0 +1,279 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Repository {
+    pub id: i64,
+    pub path: String,
+    pub alias: String,
+    pub enabled: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryInput {
+    pub path: String,
+    pub alias: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorIdentity {
+    pub id: i64,
+    pub email: String,
+    pub username: String,
+    pub aliases: Vec<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthorIdentityInput {
+    pub email: String,
+    pub username: String,
+    pub aliases: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CommitSnapshot {
+    pub id: i64,
+    pub repository_id: i64,
+    pub repository_alias: String,
+    pub repository_path: String,
+    pub commit_hash: String,
+    pub short_hash: String,
+    pub author_name: String,
+    pub author_email: String,
+    pub committer_name: String,
+    pub committer_email: String,
+    pub committed_at: String,
+    pub report_date: String,
+    pub subject: String,
+    pub body: String,
+    pub is_merge: bool,
+    pub branches: Vec<String>,
+    pub selected: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryScanResult {
+    pub repository_id: i64,
+    pub repository_alias: String,
+    pub commits: Vec<CommitSnapshot>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanResult {
+    pub report_date: String,
+    pub scanned_at: String,
+    pub repositories: Vec<RepositoryScanResult>,
+    pub total_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptTemplate {
+    pub id: i64,
+    pub kind: String,
+    pub name: String,
+    pub content: String,
+    pub version: i64,
+    pub active: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptTemplateInput {
+    pub kind: String,
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSettings {
+    pub base_url: String,
+    pub model: String,
+    pub timeout_seconds: u64,
+    pub has_api_key: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSettingsInput {
+    pub base_url: String,
+    pub model: String,
+    pub timeout_seconds: u64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerationPreview {
+    pub prompt: String,
+    pub materials: String,
+    pub model: String,
+    pub template_id: i64,
+    pub template_version: i64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateDailyInput {
+    pub report_date: String,
+    pub manual_input: String,
+    pub commit_ids: Vec<i64>,
+    pub allow_overwrite: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportVersion {
+    pub id: i64,
+    pub report_type: String,
+    pub report_id: i64,
+    pub content: String,
+    pub model_raw_output: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeeklyReport {
+    pub id: i64,
+    pub kind: String,
+    pub week_start: String,
+    pub week_end: String,
+    pub manual_input: String,
+    pub next_week_plan: String,
+    pub content: String,
+    pub model_raw_output: Option<String>,
+    pub model_name: Option<String>,
+    pub prompt_snapshot: Option<String>,
+    pub input_materials: String,
+    pub model_generated_at: Option<String>,
+    pub status: String,
+    pub source_signature: String,
+    pub stale: bool,
+    pub selection_configured: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    pub archived_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveWeeklyReportInput {
+    pub kind: String,
+    pub week_start: String,
+    pub manual_input: String,
+    pub next_week_plan: String,
+    pub content: String,
+    pub selected_dates: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateWeeklyInput {
+    pub kind: String,
+    pub week_start: String,
+    pub selected_dates: Vec<String>,
+    pub manual_input: String,
+    pub next_week_plan: String,
+    pub allow_overwrite: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeeklyCoverageDay {
+    pub date: String,
+    pub daily_report_id: Option<i64>,
+    pub status: String,
+    pub selected: bool,
+    pub excluded: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeeklyGenerationPreview {
+    pub kind: String,
+    pub week_start: String,
+    pub week_end: String,
+    pub prompt: String,
+    pub materials: String,
+    pub model: String,
+    pub template_id: i64,
+    pub template_version: i64,
+    pub coverage: Vec<WeeklyCoverageDay>,
+    pub source_signature: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderRule {
+    pub kind: String,
+    pub enabled: bool,
+    pub weekdays: Vec<u8>,
+    pub time_of_day: String,
+    pub advance_minutes: i64,
+    pub catch_up: bool,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderRuleInput {
+    pub kind: String,
+    pub enabled: bool,
+    pub weekdays: Vec<u8>,
+    pub time_of_day: String,
+    pub advance_minutes: i64,
+    pub catch_up: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReminderLog {
+    pub id: i64,
+    pub rule_kind: String,
+    pub target_period: String,
+    pub scheduled_at: String,
+    pub actual_at: Option<String>,
+    pub action: String,
+    pub detail: String,
+    pub created_at: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationResult {
+    pub success: bool,
+    pub message: String,
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitStatus {
+    pub available: bool,
+    pub path: String,
+    pub version: String,
+    pub include_merges: bool,
+    pub timeout_seconds: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GitSettingsInput {
+    pub git_path: String,
+    pub include_merges: bool,
+    pub timeout_seconds: u64,
+}

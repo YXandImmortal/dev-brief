@@ -1,0 +1,147 @@
+@import './styles/base.css';
+@import './styles/today.css';
+@import './styles/weekly.css';
+@import './styles/settings.css';
+
+.history-layout {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.history-list-card,
+.history-detail-card {
+  padding: 16px;
+  background: #ffffff;
+  border: 1px solid #dfe5e8;
+  border-radius: 12px;
+}
+
+.history-filters {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.history-filters select,
+.history-filters input {
+  min-width: 0;
+  padding: 8px;
+  color: #4b6068;
+  background: #f8fafb;
+  border: 1px solid #d4dde0;
+  border-radius: 6px;
+}
+
+.daily-history-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 5px 8px;
+  width: 100%;
+  padding: 12px 10px;
+  color: #43565e;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+}
+
+.daily-history-item:hover,
+.daily-history-item.active {
+  background: #edf5f3;
+}
+
+.daily-history-item strong {
+  font-size: 13px;
+}
+
+.daily-history-item > span {
+  color: #8a6a2d;
+  font-size: 11px;
+}
+
+.daily-history-item > span.archived {
+  color: #39796e;
+}
+
+.daily-history-item small {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: #839097;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.detail-actions .secondary-button {
+  min-width: 0;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+.history-detail-card h4 {
+  margin: 20px 0 8px;
+  font-size: 13px;
+}
+
+.report-content-view {
+  max-height: 540px;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  color: #293d45;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.85;
+  white-space: pre-wrap;
+  background: #f7f9fa;
+  border-radius: 8px;
+}
+
+.report-content-view.compact {
+  max-height: 220px;
+  font-size: 13px;
+}
+
+.history-commit {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 0;
+  border-bottom: 1px solid #edf0f2;
+}
+
+.history-commit strong {
+  font-size: 13px;
+}
+
+.history-commit span {
+  color: #7b8a90;
+  font-size: 11px;
+}
+
+.trace-details {
+  margin-top: 14px;
+  color: #39796e;
+  font-size: 13px;
+}
+
+.trace-details summary {
+  margin-bottom: 10px;
+  cursor: pointer;
+}
+
+@media (max-width: 900px) {
+  .history-layout {
+    grid-template-columns: 230px minmax(0, 1fr);
+  }
+}

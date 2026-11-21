@@ -1,0 +1,258 @@
+use crate::credential_service;
+use crate::error::CommandError;
+use crate::models::{
+    CommitSnapshot, GenerateDailyInput, GenerationPreview, ModelSettings, OperationResult,
+};
+use crate::storage::{DailyGenerationRecord, DailyReport, Storage};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::time::Duration;
+
+pub fn daily_preview(
+    storage: &Storage,
+    input: &GenerateDailyInput,
+) -> Result<GenerationPreview, CommandError> {
+    crate::storage::validate_report_date(&input.report_date)?;
+    crate::storage::validate_lengths(&input.manual_input, "")?;
+    let commits = storage.commits_by_ids(&input.report_date, &input.commit_ids)?;
+    let template = storage.active_prompt("daily")?;
+    let settings = storage.model_settings(credential_service::has_api_key()?)?;
+    validate_model_url(&settings)?;
+    let commit_text = format_commits(&commits);
+    let materials = daily_materials(&input.report_date, &input.manual_input, &commits)?;
+    let mut variables = HashMap::from([
+        ("reportType".to_owned(), "公司日报".to_owned()),
+        ("date".to_owned(), input.report_date.clone()),
+        ("commits".to_owned(), commit_text),
+        (
+            "manualInput".to_owned(),
+            if input.manual_input.trim().is_empty() {
+                "（用户未补充手工工作内容）".to_owned()
+            } else {
+                input.manual_input.clone()
+            },
+        ),
+    ]);
+    let prompt = render_template(&template.content, &mut variables);
+    Ok(GenerationPreview {
+        prompt,
+        materials,
+        model: settings.model,
+        template_id: template.id,
+        template_version: template.version,
+    })
+}
+
+pub async fn generate_daily(
+    storage: &Storage,
+    input: GenerateDailyInput,
+) -> Result<DailyReport, CommandError> {
+    if let Some(existing) = storage.get_daily_report(&input.report_date)? {
+        if !existing.content.trim().is_empty() && !input.allow_overwrite {
+            return Err(CommandError::service(
+                "overwrite_required",
+                "当前已有草稿，重新生成会把旧稿保存为历史版本。请确认后继续。",
+            ));
+        }
+    }
+    let preview = daily_preview(storage, &input)?;
+    let settings = storage.model_settings(true)?;
+    let api_key = credential_service::api_key()?;
+    let output = request_chat(&settings, &api_key, &preview.prompt).await?;
+    storage.save_daily_generation(DailyGenerationRecord {
+        report_date: input.report_date,
+        manual_input: input.manual_input,
+        content: output.clone(),
+        model_raw_output: output,
+        model_name: settings.model,
+        prompt_snapshot: preview.prompt,
+        input_materials: preview.materials,
+        commit_ids: input.commit_ids,
+    })
+}
+
+pub async fn test_connection(storage: &Storage) -> Result<OperationResult, CommandError> {
+    let settings = storage.model_settings(true)?;
+    validate_model_url(&settings)?;
+    let api_key = credential_service::api_key()?;
+    request_chat(&settings, &api_key, "请仅回复 OK，用于验证 API 连接。").await?;
+    Ok(OperationResult {
+        success: true,
+        message: format!("连接成功，模型 {} 已返回有效响应。", settings.model),
+        path: None,
+    })
+}
+
+fn daily_materials(
+    report_date: &str,
+    manual_input: &str,
+    commits: &[CommitSnapshot],
+) -> Result<String, CommandError> {
+    let materials = json!({
+        "reportType": "公司日报",
+        "date": report_date,
+        "manualInput": manual_input,
+        "commits": commits.iter().map(|commit| json!({
+            "repository": commit.repository_alias,
+            "hash": commit.commit_hash,
+            "authorName": commit.author_name,
+            "authorEmail": commit.author_email,
+            "committedAt": commit.committed_at,
+            "subject": commit.subject,
+            "body": commit.body,
+            "isMerge": commit.is_merge,
+            "branches": commit.branches,
+        })).collect::<Vec<_>>()
+    });
+    serde_json::to_string_pretty(&materials)
+        .map_err(|_| CommandError::invalid_input("无法组装发送材料，请检查输入内容。"))
+}
+
+fn format_commits(commits: &[CommitSnapshot]) -> String {
+    if commits.is_empty() {
+        return "（未选择 Git 提交；空提交日也可以依据手工描述生成报告）".to_owned();
+    }
+    commits
+        .iter()
+        .map(|commit| {
+            format!(
+                "仓库：{}\n哈希：{}\n作者：{} <{}>\n提交时间：{}\n合并提交：{}\n分支：{}\n提交说明：{}",
+                commit.repository_alias,
+                commit.commit_hash,
+                commit.author_name,
+                commit.author_email,
+                commit.committed_at,
+                if commit.is_merge { "是" } else { "否" },
+                if commit.branches.is_empty() {
+                    "未记录".to_owned()
+                } else {
+                    commit.branches.join("、")
+                },
+                commit.body
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n---\n\n")
+}
+
+pub(crate) fn render_template(template: &str, variables: &mut HashMap<String, String>) -> String {
+    let mut rendered = template.to_owned();
+    for (key, value) in variables.drain() {
+        rendered = rendered.replace(&format!("{{{{{key}}}}}"), &value);
+    }
+    rendered
+}
+
+pub(crate) fn validate_model_url(settings: &ModelSettings) -> Result<(), CommandError> {
+    let url = reqwest::Url::parse(settings.base_url.trim())
+        .map_err(|_| CommandError::invalid_input("API 基础地址格式不正确。"))?;
+    if url.scheme() != "https" || url.host_str().is_none() {
+        return Err(CommandError::invalid_input(
+            "DeepSeek 接口必须使用有效的 HTTPS 地址。",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) async fn request_chat(
+    settings: &ModelSettings,
+    api_key: &str,
+    prompt: &str,
+) -> Result<String, CommandError> {
+    validate_model_url(settings)?;
+    let endpoint = format!(
+        "{}/chat/completions",
+        settings.base_url.trim_end_matches('/')
+    );
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(settings.timeout_seconds))
+        .build()
+        .map_err(|_| CommandError::service("network_error", "无法初始化网络客户端。"))?;
+    let response = client
+        .post(endpoint)
+        .bearer_auth(api_key)
+        .json(&json!({
+            "model": settings.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": 0.2,
+            "max_tokens": 3000,
+            "stream": false
+        }))
+        .send()
+        .await
+        .map_err(|error| {
+            if error.is_timeout() {
+                CommandError::service(
+                    "request_timeout",
+                    format!(
+                        "请求超过 {} 秒，请检查网络后手动重试。当前内容未丢失。",
+                        settings.timeout_seconds
+                    ),
+                )
+            } else {
+                CommandError::service(
+                    "network_error",
+                    "无法连接 DeepSeek 接口，请检查网络、代理和接口地址。当前内容未丢失。",
+                )
+            }
+        })?;
+    let status = response.status();
+    let body = response.json::<Value>().await.map_err(|_| {
+        CommandError::service(
+            "invalid_response",
+            "DeepSeek 返回了无法解析的响应，请稍后重试或检查兼容接口。",
+        )
+    })?;
+    if !status.is_success() {
+        let code = match status.as_u16() {
+            401 | 403 => "authentication_failed",
+            402 => "insufficient_balance",
+            429 => "rate_limited",
+            _ => "api_error",
+        };
+        let message = match status.as_u16() {
+            401 | 403 => "API Key 无效或没有访问权限，请检查模型设置。",
+            402 => "API 账户余额不足或计费不可用，请检查账户状态。",
+            429 => "请求受到限流，请稍后手动重试。",
+            400 => "接口拒绝了请求，请检查模型名称和提示词配置。",
+            500..=599 => "DeepSeek 服务暂时异常，请稍后手动重试。",
+            _ => "DeepSeek 请求失败，请检查接口配置后重试。",
+        };
+        return Err(CommandError::service(code, message));
+    }
+    body.get("choices")
+        .and_then(Value::as_array)
+        .and_then(|choices| choices.first())
+        .and_then(|choice| choice.get("message"))
+        .and_then(|message| message.get("content"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|content| !content.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| {
+            CommandError::service(
+                "invalid_response",
+                "接口响应中没有有效的报告文本，请检查模型兼容性或重试。",
+            )
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replaces_known_variables_and_handles_empty_values() {
+        let mut variables = HashMap::from([
+            ("date".to_owned(), "2026-11-21".to_owned()),
+            ("commits".to_owned(), "（无提交）".to_owned()),
+            ("missing".to_owned(), "".to_owned()),
+        ]);
+        let rendered = render_template(
+            "日期：{{date}}\n提交：{{commits}}\n空值：{{missing}}",
+            &mut variables,
+        );
+        assert_eq!(rendered, "日期：2026-11-21\n提交：（无提交）\n空值：");
+        assert!(variables.is_empty());
+    }
+}

@@ -1,0 +1,38 @@
+.header-actions, .scan-toolbar, .generation-bar, .preview-meta, .key-form { display: flex; align-items: center; gap: 12px; }
+.date-input { min-height: 38px; padding: 7px 10px; color: #2c424b; background: #fff; border: 1px solid #cbd6da; border-radius: 7px; }
+.scan-toolbar, .generation-bar { justify-content: space-between; margin-bottom: 16px; padding: 13px 16px; background: #eaf3f2; border: 1px solid #d4e5e1; border-radius: 9px; }
+.generation-bar { margin: 20px 0; background: #f0f5f7; border-color: #dce5e9; }
+.scan-toolbar p, .generation-bar p { margin: 0; color: #527069; font-size: 12px; line-height: 1.6; }
+.commit-group + .commit-group { margin-top: 18px; }
+.commit-group h4 { margin: 0 0 8px; color: #46615f; font-size: 13px; }
+.commit-row { display: flex; align-items: flex-start; gap: 11px; padding: 12px 8px; border-top: 1px solid #edf0f2; }
+.commit-row > input { margin-top: 4px; }
+.commit-content { flex: 1; min-width: 0; }
+.commit-title { display: flex; align-items: center; gap: 8px; }
+.commit-title strong { font-size: 13px; font-weight: 600; line-height: 1.6; white-space: pre-wrap; }
+.commit-meta { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 5px; color: #7a888e; font-size: 11px; }
+.commit-meta code { color: #31766a; font-family: "Cascadia Code", monospace; }
+.merge-badge { flex-shrink: 0; padding: 1px 6px; color: #745a24; font-size: 10px; background: #fff3d4; border-radius: 4px; }
+.commit-content details { margin-top: 7px; color: #6e7f86; font-size: 12px; }
+.commit-content pre { max-height: 180px; padding: 10px; overflow: auto; white-space: pre-wrap; background: #f6f8f9; border-radius: 6px; }
+.prompt-editor { min-height: 360px; margin-top: 14px; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 13px; }
+.template-name { margin-bottom: 14px; }
+.variable-help { color: #617980; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 12px; line-height: 1.8; }
+.tab-list { display: flex; gap: 6px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid #e4e9eb; }
+.tab-button { padding: 8px 14px; color: #61747c; background: transparent; border: 1px solid transparent; border-radius: 6px; }
+.tab-button.active { color: #25695d; background: #eaf5f2; border-color: #bfddd5; }
+.key-form { align-items: flex-end; margin-top: 20px; padding-top: 18px; border-top: 1px solid #e8edef; }
+.key-form .form-field { flex: 1; }
+.modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(8 25 30 / 48%); }
+.modal-card { display: flex; flex-direction: column; width: min(600px, 100%); max-height: calc(100vh - 48px); background: #fff; border-radius: 12px; box-shadow: 0 24px 80px rgb(0 0 0 / 24%); }
+.modal-card.wide { width: min(900px, 100%); }
+.modal-header, .modal-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #e5eaec; }
+.modal-header h3 { margin: 0; font-size: 17px; }
+.modal-close { width: 32px; height: 32px; color: #6d7d84; font-size: 22px; background: transparent; border: 0; }
+.modal-body { padding: 20px; overflow-y: auto; }
+.modal-body h4 { margin: 18px 0 8px; font-size: 13px; }
+.modal-actions { justify-content: flex-end; border-top: 1px solid #e5eaec; border-bottom: 0; }
+.preview-meta { flex-wrap: wrap; color: #6b7b82; font-size: 12px; }
+.prompt-preview { max-height: 340px; margin: 0; padding: 14px; overflow: auto; color: #2c4148; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 12px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; background: #f5f7f8; border: 1px solid #e0e6e8; border-radius: 8px; }
+.materials-details { margin-top: 14px; color: #39796e; font-size: 13px; }
+.materials-details summary { margin-bottom: 10px; cursor: pointer; }

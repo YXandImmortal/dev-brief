@@ -1,0 +1,614 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import AppModal from '../components/AppModal.vue'
+import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
+import { getErrorMessage } from '../services/command'
+import { listReportVersions } from '../services/reportService'
+import { copyText, exportText } from '../services/systemService'
+import {
+  archiveWeeklyReport,
+  generateWeeklyReport,
+  getWeeklyCoverage,
+  getWeeklyReport,
+  getWeeklySelectedDates,
+  listWeeklyReports,
+  previewWeeklyGeneration,
+  saveWeeklyReport,
+} from '../services/weeklyService'
+import type { ReportVersion } from '../types/report'
+import type {
+  GenerateWeeklyInput,
+  WeeklyCoverageDay,
+  WeeklyGenerationPreview,
+  WeeklyKind,
+  WeeklyReport,
+} from '../types/weekly'
+
+const route = useRoute()
+const kind = ref<WeeklyKind>('company')
+const weekStart = ref(mondayOfWeek(toLocalDateKey(new Date())))
+const report = ref<WeeklyReport | null>(null)
+const coverage = ref<WeeklyCoverageDay[]>([])
+const selectedDates = ref<string[]>([])
+const manualInput = ref('')
+const nextWeekPlan = ref('')
+const content = ref('')
+const history = ref<WeeklyReport[]>([])
+const loading = ref(true)
+const saving = ref(false)
+const generating = ref(false)
+const archiving = ref(false)
+const dirty = ref(false)
+const saved = ref(false)
+const previewOpen = ref(false)
+const preview = ref<WeeklyGenerationPreview | null>(null)
+const versionsOpen = ref(false)
+const versions = ref<ReportVersion[]>([])
+const errorMessage = ref('')
+const successMessage = ref('')
+let acceptsEdits = false
+let editRevision = 0
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+
+const kindLabel = computed(() => (kind.value === 'company' ? '公司周报' : '学校实习周报'))
+const canArchive = computed(
+  () =>
+    report.value?.status === 'draft' &&
+    content.value.trim().length > 0 &&
+    !dirty.value &&
+    !saving.value &&
+    !generating.value,
+)
+const selectedCount = computed(() => selectedDates.value.length)
+
+async function loadHistory() {
+  history.value = await listWeeklyReports()
+}
+
+async function loadWeekly() {
+  loading.value = true
+  acceptsEdits = false
+  errorMessage.value = ''
+  try {
+    const weekly = await getWeeklyReport(kind.value, weekStart.value)
+    const savedDates = weekly.selectionConfigured ? await getWeeklySelectedDates(weekly.id) : undefined
+    const days = await getWeeklyCoverage(weekStart.value, savedDates)
+    report.value = weekly
+    coverage.value = days
+    selectedDates.value = days.filter((day) => day.selected).map((day) => day.date)
+    manualInput.value = weekly.manualInput
+    nextWeekPlan.value = weekly.nextWeekPlan
+    content.value = weekly.content
+    dirty.value = false
+    saved.value = false
+    editRevision = 0
+    acceptsEdits = true
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadAll() {
+  await loadWeekly()
+  try {
+    await loadHistory()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function changeKind(nextKind: WeeklyKind) {
+  if (kind.value === nextKind) return
+  if (dirty.value) await persistWeekly()
+  kind.value = nextKind
+  await loadWeekly()
+}
+
+async function changeWeek() {
+  weekStart.value = mondayOfWeek(weekStart.value)
+  if (dirty.value) await persistWeekly()
+  await loadWeekly()
+}
+
+function scheduleSave() {
+  if (saveTimer) clearTimeout(saveTimer)
+  saveTimer = setTimeout(() => void persistWeekly(), 700)
+}
+
+async function persistWeekly() {
+  if (!report.value || saving.value || generating.value || archiving.value) return
+  if (saveTimer) clearTimeout(saveTimer)
+  saving.value = true
+  errorMessage.value = ''
+  const revision = editRevision
+  try {
+    const updated = await saveWeeklyReport({
+      kind: kind.value,
+      weekStart: weekStart.value,
+      manualInput: manualInput.value,
+      nextWeekPlan: nextWeekPlan.value,
+      content: content.value,
+      selectedDates: selectedDates.value,
+    })
+    report.value = updated
+    if (editRevision === revision) {
+      dirty.value = false
+      saved.value = true
+    }
+    await loadHistory()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+    if (editRevision !== revision && !errorMessage.value) scheduleSave()
+  }
+}
+
+function toggleDay(day: WeeklyCoverageDay, checked: boolean) {
+  if (day.status !== 'archived') return
+  selectedDates.value = checked
+    ? [...new Set([...selectedDates.value, day.date])]
+    : selectedDates.value.filter((date) => date !== day.date)
+  day.selected = checked
+  day.excluded = !checked
+}
+
+function generationInput(allowOverwrite: boolean): GenerateWeeklyInput {
+  return {
+    kind: kind.value,
+    weekStart: weekStart.value,
+    selectedDates: selectedDates.value,
+    manualInput: manualInput.value,
+    nextWeekPlan: nextWeekPlan.value,
+    allowOverwrite,
+  }
+}
+
+async function openPreview() {
+  errorMessage.value = ''
+  try {
+    preview.value = await previewWeeklyGeneration(generationInput(false))
+    previewOpen.value = true
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function generate() {
+  const overwrite = content.value.trim().length > 0
+  if (overwrite && !window.confirm('重新生成会将当前周报保存为历史版本，并回到草稿状态。是否继续？')) {
+    return
+  }
+  generating.value = true
+  errorMessage.value = ''
+  try {
+    const generated = await generateWeeklyReport(generationInput(overwrite))
+    report.value = generated
+    manualInput.value = generated.manualInput
+    nextWeekPlan.value = generated.nextWeekPlan
+    content.value = generated.content
+    dirty.value = false
+    saved.value = true
+    previewOpen.value = false
+    successMessage.value = '周报草稿已生成，请核对并编辑后主动归档。'
+    await loadHistory()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    generating.value = false
+  }
+}
+
+async function archive() {
+  if (!canArchive.value || !report.value) return
+  if (!window.confirm('确认已审核周报内容吗？归档仅表示本地审核完成。')) return
+  archiving.value = true
+  try {
+    report.value = await archiveWeeklyReport(kind.value, weekStart.value)
+    successMessage.value = `${kindLabel.value}已归档。`
+    await loadHistory()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    archiving.value = false
+  }
+}
+
+async function copyWeekly() {
+  try {
+    await copyText(content.value)
+    successMessage.value = '周报内容已复制到剪贴板。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function exportWeekly(format: 'txt' | 'md') {
+  try {
+    const result = await exportText(content.value, `DevBrief-${kindLabel.value}-${weekStart.value}`, format)
+    if (result) successMessage.value = `${result.message}${result.path ? ` 文件：${result.path}` : ''}`
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+async function openVersions() {
+  if (!report.value) return
+  try {
+    versions.value = await listReportVersions(kind.value, report.value.id)
+    versionsOpen.value = true
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  }
+}
+
+function restoreVersion(version: ReportVersion) {
+  if (!window.confirm('将选中的历史版本恢复到编辑器吗？当前内容会先通过自动保存保留，但不会自动归档。')) return
+  content.value = version.content
+  versionsOpen.value = false
+}
+
+async function openHistory(item: WeeklyReport) {
+  kind.value = item.kind
+  weekStart.value = item.weekStart
+  await loadWeekly()
+}
+
+watch(
+  [manualInput, nextWeekPlan, content, selectedDates],
+  () => {
+    if (!acceptsEdits) return
+    editRevision += 1
+    dirty.value = true
+    saved.value = false
+    successMessage.value = ''
+    scheduleSave()
+  },
+  { flush: 'sync' },
+)
+
+watch(
+  () => [route.query.kind, route.query.week],
+  ([nextKind, nextWeek]) => {
+    let changed = false
+    if ((nextKind === 'company' || nextKind === 'school') && nextKind !== kind.value) {
+      kind.value = nextKind
+      changed = true
+    }
+    if (typeof nextWeek === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(nextWeek)) {
+      const normalized = mondayOfWeek(nextWeek)
+      if (normalized !== weekStart.value) {
+        weekStart.value = normalized
+        changed = true
+      }
+    }
+    if (changed) void loadWeekly()
+  },
+)
+
+onMounted(() => {
+  if (route.query.kind === 'company' || route.query.kind === 'school') kind.value = route.query.kind
+  if (typeof route.query.week === 'string') weekStart.value = mondayOfWeek(route.query.week)
+  void loadAll()
+})
+</script>
+
+<template>
+  <div class="settings-page weekly-page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">
+          周报生成与历史
+        </p>
+        <h2>{{ kindLabel }}</h2>
+        <p>仅使用选定且已归档的日报，公司周报和学校周报独立保存。</p>
+      </div>
+      <div
+        class="tab-list"
+        role="tablist"
+        aria-label="周报类型"
+      >
+        <button
+          class="tab-button"
+          :class="{ active: kind === 'company' }"
+          type="button"
+          :disabled="saving || generating"
+          @click="changeKind('company')"
+        >
+          公司周报
+        </button>
+        <button
+          class="tab-button"
+          :class="{ active: kind === 'school' }"
+          type="button"
+          :disabled="saving || generating"
+          @click="changeKind('school')"
+        >
+          学校周报
+        </button>
+      </div>
+    </header>
+
+    <div
+      v-if="errorMessage"
+      class="message error-message"
+      role="alert"
+    >
+      {{ errorMessage }}
+    </div>
+    <div
+      v-if="successMessage"
+      class="message success-message"
+      role="status"
+    >
+      {{ successMessage }}
+    </div>
+    <div
+      v-if="loading"
+      class="state-panel"
+    >
+      正在读取周报及来源覆盖情况…
+    </div>
+
+    <template v-else>
+      <section class="settings-card">
+        <div class="card-heading">
+          <label class="form-field week-field">
+            <span>选择报告周（自动对齐周一）</span>
+            <input
+              v-model="weekStart"
+              type="date"
+              :disabled="saving || generating"
+              @change="changeWeek"
+            >
+          </label>
+          <div class="header-actions">
+            <span
+              v-if="report?.stale"
+              class="status-tag draft"
+            >源日报已变化</span>
+            <span
+              class="status-tag"
+              :class="report?.status"
+            >{{ report?.status === 'archived' ? '已归档' : '草稿' }}</span>
+          </div>
+        </div>
+        <p class="muted-text">
+          周期：{{ report?.weekStart }} 至 {{ report?.weekEnd }}，已选 {{ selectedCount }} 天归档日报。
+        </p>
+        <div class="coverage-grid">
+          <label
+            v-for="day in coverage"
+            :key="day.date"
+            class="coverage-day"
+            :class="day.status"
+          >
+            <input
+              type="checkbox"
+              :checked="day.selected"
+              :disabled="day.status !== 'archived' || generating"
+              @change="toggleDay(day, ($event.target as HTMLInputElement).checked)"
+            >
+            <span>{{ day.date.slice(5) }}</span>
+            <strong>{{ day.status === 'archived' ? (day.selected ? '已选' : '已排除') : day.status === 'draft' ? '未归档' : '缺失' }}</strong>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <label class="form-field">
+          <span>本周补充（会议、联调、学习、问题处理等）</span>
+          <textarea
+            v-model="manualInput"
+            rows="4"
+            :disabled="generating"
+            placeholder="补充日报未覆盖的事实。"
+          />
+        </label>
+        <label class="form-field weekly-plan">
+          <span>下周计划（仅采用手工输入）</span>
+          <textarea
+            v-model="nextWeekPlan"
+            rows="3"
+            :disabled="generating"
+            placeholder="填写实际计划；留空时模型不得自行编造。"
+          />
+        </label>
+        <div class="generation-bar">
+          <p>发送前可检查所选日报、补充内容、计划和模板。</p>
+          <button
+            class="primary-button"
+            type="button"
+            :disabled="generating || saving"
+            @click="openPreview"
+          >
+            预览并生成{{ kindLabel }}
+          </button>
+        </div>
+        <label class="form-field">
+          <span>周报草稿</span>
+          <textarea
+            v-model="content"
+            class="report-editor"
+            rows="14"
+            :disabled="generating"
+            placeholder="可手工填写或生成周报草稿。"
+          />
+        </label>
+        <div class="editor-footer">
+          <span class="save-state">{{ saving ? '正在保存…' : dirty ? '有未保存修改' : saved ? '已保存到本地 SQLite' : '编辑后自动保存' }}</span>
+          <div class="header-actions">
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="!content.trim()"
+              @click="copyWeekly"
+            >
+              复制
+            </button>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="!content.trim()"
+              @click="exportWeekly('txt')"
+            >
+              导出 TXT
+            </button>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="!content.trim()"
+              @click="exportWeekly('md')"
+            >
+              导出 MD
+            </button>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="!report"
+              @click="openVersions"
+            >
+              历史版本
+            </button>
+            <button
+              class="secondary-button"
+              type="button"
+              :disabled="!dirty || saving"
+              @click="persistWeekly"
+            >
+              立即保存
+            </button>
+            <button
+              class="primary-button"
+              type="button"
+              :disabled="!canArchive"
+              @click="archive"
+            >
+              {{ archiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section
+        v-if="report && (report.modelRawOutput || report.inputMaterials !== '{}')"
+        class="settings-card"
+      >
+        <details>
+          <summary class="trace-summary">
+            查看模型原始输出与本次发送材料
+          </summary>
+          <h4>模型原始输出</h4>
+          <pre class="prompt-preview">{{ report.modelRawOutput || '无模型输出' }}</pre>
+          <h4>发送材料</h4>
+          <pre class="prompt-preview">{{ report.inputMaterials }}</pre>
+        </details>
+      </section>
+
+      <section class="settings-card">
+        <div class="card-heading">
+          <div><h3>周报历史</h3><p>点击记录可回到对应类型和报告周。</p></div>
+        </div>
+        <div
+          v-if="history.length"
+          class="record-list"
+        >
+          <button
+            v-for="item in history"
+            :key="item.id"
+            class="history-row"
+            type="button"
+            @click="openHistory(item)"
+          >
+            <span class="history-title">{{ item.kind === 'company' ? '公司' : '学校' }} · {{ item.weekStart }} 至 {{ item.weekEnd }}</span>
+            <span
+              v-if="item.stale"
+              class="stale-text"
+            >源日报已变化</span>
+            <span>{{ item.status === 'archived' ? '已归档' : '草稿' }}</span>
+            <time>{{ formatDateTime(item.updatedAt) }}</time>
+          </button>
+        </div>
+        <p
+          v-else
+          class="empty-text"
+        >
+          暂无周报记录。
+        </p>
+      </section>
+    </template>
+
+    <AppModal
+      :open="previewOpen"
+      :title="`发送${kindLabel}生成材料`"
+      wide
+      @close="previewOpen = false"
+    >
+      <template v-if="preview">
+        <div class="preview-meta">
+          <span>模型：<strong>{{ preview.model }}</strong></span><span>模板：<strong>v{{ preview.templateVersion }}</strong></span>
+        </div>
+        <pre class="prompt-preview">{{ preview.prompt }}</pre>
+        <details class="materials-details">
+          <summary>结构化材料</summary><pre class="prompt-preview">{{ preview.materials }}</pre>
+        </details>
+      </template>
+      <template #actions>
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="generating"
+          @click="previewOpen = false"
+        >
+          取消
+        </button>
+        <button
+          class="primary-button"
+          type="button"
+          :disabled="generating"
+          @click="generate"
+        >
+          {{ generating ? '正在生成…' : '确认生成草稿' }}
+        </button>
+      </template>
+    </AppModal>
+
+    <AppModal
+      :open="versionsOpen"
+      title="历史版本"
+      wide
+      @close="versionsOpen = false"
+    >
+      <div
+        v-if="versions.length"
+        class="version-list"
+      >
+        <article
+          v-for="version in versions"
+          :key="version.id"
+          class="version-item"
+        >
+          <div>
+            <time>{{ formatDateTime(version.createdAt) }}</time><button
+              class="text-button"
+              type="button"
+              @click="restoreVersion(version)"
+            >
+              恢复到编辑器
+            </button>
+          </div>
+          <pre>{{ version.content }}</pre>
+        </article>
+      </div>
+      <p
+        v-else
+        class="empty-text"
+      >
+        暂无重新生成前保存的旧稿。
+      </p>
+    </AppModal>
+  </div>
+</template>
