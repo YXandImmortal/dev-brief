@@ -13,3 +13,5 @@ src-tauri/gen/
 artifacts/
 .DS_Store
 Thumbs.db
+
+.idea/
