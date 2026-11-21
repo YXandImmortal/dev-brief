@@ -99,6 +99,7 @@ impl Storage {
                 && selected_dates
                     .map(|dates| dates.contains(&date))
                     .unwrap_or(true);
+            let workday = self.get_workday_status(&date)?;
             coverage.push(WeeklyCoverageDay {
                 date: date.clone(),
                 daily_report_id: report.map(|item| item.id),
@@ -109,6 +110,8 @@ impl Storage {
                 },
                 selected,
                 excluded: report.is_some() && !selected,
+                is_workday: workday.is_workday,
+                override_kind: workday.override_kind,
             });
         }
         Ok(coverage)
@@ -504,6 +507,20 @@ mod tests {
         assert_eq!(coverage[0].status, "archived");
         assert_eq!(coverage[1].status, "draft");
         assert_eq!(coverage[2].status, "missing");
+        assert!(!coverage[5].is_workday);
+        storage
+            .upsert_workday_override(crate::models::WorkdayOverrideInput {
+                date: "2026-11-21".to_owned(),
+                kind: "overtime".to_owned(),
+                reason: "版本验证".to_owned(),
+            })
+            .unwrap();
+        let overtime_coverage = storage.weekly_coverage("2026-11-16", None).unwrap();
+        assert!(overtime_coverage[5].is_workday);
+        assert_eq!(
+            overtime_coverage[5].override_kind.as_deref(),
+            Some("overtime")
+        );
     }
 
     #[test]

@@ -12,11 +12,13 @@ pub(crate) mod commits;
 pub(crate) mod reminders;
 pub(crate) mod settings;
 pub(crate) mod weekly;
+pub(crate) mod workdays;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_mvp.sql")),
     (3, include_str!("../migrations/0003_weekly_selection.sql")),
+    (4, include_str!("../migrations/0004_workdays.sql")),
 ];
 const MAX_MANUAL_INPUT_CHARS: usize = 20_000;
 const MAX_CONTENT_CHARS: usize = 100_000;
@@ -116,7 +118,7 @@ impl Storage {
 
         connection.execute_batch(
             "PRAGMA application_id = 1145854513;
-             PRAGMA user_version = 3;",
+             PRAGMA user_version = 4;",
         )?;
         crate::defaults::seed_defaults(connection)?;
         Ok(())

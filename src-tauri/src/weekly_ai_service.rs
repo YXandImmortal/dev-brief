@@ -1,7 +1,7 @@
 use crate::ai_service::{render_template, request_chat, validate_model_url};
 use crate::credential_service;
 use crate::error::CommandError;
-use crate::models::{GenerateWeeklyInput, WeeklyGenerationPreview};
+use crate::models::{GenerateWeeklyInput, WeeklyGenerationPreview, WorkdayStatus};
 use crate::storage::weekly::WeeklyGenerationRecord;
 use crate::storage::{DailyReport, Storage};
 use serde_json::{json, Value};
@@ -24,7 +24,8 @@ pub fn weekly_preview(
     let template = storage.active_prompt(&input.kind)?;
     let settings = storage.model_settings(credential_service::has_api_key()?)?;
     validate_model_url(&settings)?;
-    let materials = weekly_materials(input, &selected)?;
+    let workday_statuses = crate::workday_service::get_week_statuses(storage, &input.week_start)?;
+    let materials = weekly_materials(input, &selected, &workday_statuses)?;
     let daily_text = format_daily_reports(&selected);
     let mut variables = HashMap::from([
         ("weekStart".to_owned(), weekly.week_start.clone()),
@@ -47,7 +48,11 @@ pub fn weekly_preview(
             },
         ),
     ]);
-    let prompt = render_template(&template.content, &mut variables);
+    let prompt = format!(
+        "{}\n\n每日日历状态：\n{}",
+        render_template(&template.content, &mut variables),
+        format_workday_statuses(&workday_statuses)
+    );
     Ok(WeeklyGenerationPreview {
         kind: input.kind.clone(),
         week_start: weekly.week_start,
@@ -96,10 +101,12 @@ pub async fn generate_weekly(
 fn weekly_materials(
     input: &GenerateWeeklyInput,
     reports: &[DailyReport],
+    workday_statuses: &[WorkdayStatus],
 ) -> Result<String, CommandError> {
     let materials = json!({
         "reportType": if input.kind == "company" { "公司周报" } else { "学校实习周报" },
         "weekStart": input.week_start,
+        "workdayStatuses": workday_statuses,
         "selectedArchivedDailyReports": reports.iter().map(|report| json!({
             "id": report.id,
             "date": report.report_date,
@@ -134,4 +141,18 @@ fn format_daily_reports(reports: &[DailyReport]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n---\n\n")
+}
+
+fn format_workday_statuses(statuses: &[WorkdayStatus]) -> String {
+    statuses
+        .iter()
+        .map(|status| {
+            if status.reason.is_empty() {
+                format!("{}：{}", status.date, status.label)
+            } else {
+                format!("{}：{}（{}）", status.date, status.label, status.reason)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

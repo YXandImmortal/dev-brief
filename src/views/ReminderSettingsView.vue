@@ -11,10 +11,12 @@ import {
   sendTestNotification,
   setAutostartEnabled,
 } from '../services/settingsService'
-import type { ReminderKind, ReminderLog, ReminderRule } from '../types/settings'
+import type { ReminderKind, ReminderLog, ReminderRule, WorkdaySettings } from '../types/settings'
+import { getWorkdaySettings } from '../services/workdayService'
 
 const previewMode = isStylePreview()
 const rules = ref<ReminderRule[]>([])
+const workdaySettings = ref<WorkdaySettings | null>(null)
 const logs = ref<ReminderLog[]>([])
 const autostart = ref(false)
 const loading = ref(true)
@@ -31,15 +33,22 @@ const kindLabels: Record<ReminderKind, string> = {
   school: '学校周报提醒',
 }
 const actionLabels = { sent: '按计划提醒', skipped: '已跳过', catch_up: '补提醒', failed: '失败' }
+const workdaySummary = computed(() => {
+  if (!workdaySettings.value) return '正在读取统一工作日设置…'
+  const days = workdaySettings.value.weekdays.map((day) => weekdayNames[day - 1]).join('、')
+  return `常规工作日：${days || '未设置'}；节假日与加班按日期例外处理。`
+})
 
 async function load() {
   loading.value = true
   try {
-    const [ruleData, logData, autostartEnabled] = await Promise.all([
+    const [ruleData, logData, autostartEnabled, workdayData] = await Promise.all([
       listReminderRules(),
       listReminderLogs(),
       getAutostartEnabled(),
+      getWorkdaySettings(),
     ])
+    workdaySettings.value = workdayData
     rules.value = ruleData
     originalRules.value = JSON.stringify(ruleData)
     logs.value = logData
@@ -72,13 +81,7 @@ async function save(rule: ReminderRule) {
   }
 }
 
-function toggleWeekday(rule: ReminderRule, weekday: number, checked: boolean) {
-  rule.weekdays = checked
-    ? [...new Set([...rule.weekdays, weekday])].sort()
-    : rule.weekdays.filter((item) => item !== weekday)
-}
-
-async function toggleAutostart(event: Event) {
+ async function toggleAutostart(event: Event) {
   const enabled = (event.target as HTMLInputElement).checked
   try {
     autostart.value = await setAutostartEnabled(enabled)
@@ -182,20 +185,13 @@ onMounted(load)
         <div class="reminder-form">
           <div
             v-if="rule.kind === 'daily'"
-            class="weekday-selector"
+            class="workday-summary"
           >
-            <span>工作日</span>
-            <label
-              v-for="(_, index) in weekdayNames"
-              :key="index"
-              class="checkbox-field"
-            >
-              <input
-                type="checkbox"
-                :checked="rule.weekdays.includes(index + 1)"
-                @change="toggleWeekday(rule, index + 1, ($event.target as HTMLInputElement).checked)"
-              >{{ weekdayNames[index] }}
-            </label>
+            <span>{{ workdaySummary }}</span>
+            <RouterLink
+              class="text-button"
+              to="/workdays"
+            >管理统一工作日</RouterLink>
           </div>
           <label
             v-else

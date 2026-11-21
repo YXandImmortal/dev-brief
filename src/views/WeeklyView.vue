@@ -394,7 +394,7 @@ onMounted(() => {
             v-for="day in coverage"
             :key="day.date"
             class="coverage-day"
-            :class="day.status"
+            :class="[day.status, { 'rest-day': !day.isWorkday, 'overtime-day': day.overrideKind === 'overtime' }]"
           >
             <input
               type="checkbox"
@@ -404,6 +404,14 @@ onMounted(() => {
             >
             <span>{{ day.date.slice(5) }}</span>
             <strong>{{ day.status === 'archived' ? (day.selected ? '已选' : '已排除') : day.status === 'draft' ? '未归档' : '缺失' }}</strong>
+            <small
+              v-if="day.overrideKind === 'overtime'"
+              class="overtime-label"
+            >加班</small>
+            <small
+              v-else-if="!day.isWorkday"
+              class="rest-label"
+            >休息日</small>
           </label>
         </div>
       </section>

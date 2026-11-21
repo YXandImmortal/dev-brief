@@ -1,4 +1,4 @@
-import { addDays, toLocalDateKey } from '../domain/date'
+import { addDays, parseLocalDate, toLocalDateKey } from '../domain/date'
 import type { CommandError, DailyReport, GenerateDailyInput, GenerationPreview, SaveDailyReportInput } from '../types/report'
 import type {
   AuthorIdentityInput,
@@ -8,6 +8,7 @@ import type {
   PromptTemplateInput,
   ReminderRuleInput,
   RepositoryInput,
+  WorkdayOverrideInput,
 } from '../types/settings'
 import type { GenerateWeeklyInput, SaveWeeklyReportInput, WeeklyCoverageDay, WeeklyReport } from '../types/weekly'
 import { createPreviewState } from './fixtures'
@@ -93,18 +94,36 @@ function selectedCommits(reportDate: string) {
   return state.commits.filter((commit) => ids.includes(commit.id))
 }
 
+function workdayStatus(date: string) {
+  const weekday = parseLocalDate(date).getDay() || 7
+  const baseWorkday = state.workdaySettings.weekdays.includes(weekday)
+  const overrides = state.workdaySettings.overrides.filter((item) => item.date === date)
+  const overtime = overrides.find((item) => item.kind === 'overtime')
+  const holiday = overrides.find((item) => item.kind === 'holiday')
+  if (overtime) {
+    return { date, weekday, baseWorkday, isWorkday: true, overrideKind: 'overtime' as const, overrideId: overtime.id, reason: overtime.reason, label: '临时加班' }
+  }
+  if (holiday) {
+    return { date, weekday, baseWorkday, isWorkday: false, overrideKind: 'holiday' as const, overrideId: holiday.id, reason: holiday.reason, label: '节假日/调休' }
+  }
+  return { date, weekday, baseWorkday, isWorkday: baseWorkday, overrideKind: null, overrideId: null, reason: '', label: baseWorkday ? '工作日' : '休息日' }
+}
+
 function weeklyCoverage(weekStart: string, selectedDates?: string[]): WeeklyCoverageDay[] {
   return Array.from({ length: 7 }, (_, index) => {
     const date = addDays(weekStart, index)
     const report = state.dailyReports.find((item) => item.reportDate === date)
     const archived = report?.status === 'archived'
     const selected = archived && (!selectedDates || selectedDates.includes(date))
+    const workday = workdayStatus(date)
     return {
       date,
       dailyReportId: report?.id || null,
       status: archived ? 'archived' : report ? 'draft' : 'missing',
       selected,
       excluded: !!report && !selected,
+      isWorkday: workday.isWorkday,
+      overrideKind: workday.overrideKind,
     }
   })
 }
@@ -144,8 +163,9 @@ function dailyPreview(input: GenerateDailyInput): GenerationPreview {
   const commitText = commits.length
     ? commits.map((commit) => `${commit.repositoryAlias} / ${commit.shortHash}\n${commit.body}`).join('\n\n')
     : '（未选择 Git 提交）'
-  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, preview: true }, null, 2)
-  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。\n\n${commitText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}`
+  const workday = workdayStatus(input.reportDate)
+  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, workdayStatus: workday, preview: true }, null, 2)
+  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。\n\n${commitText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}\n\n日历状态：${workday.label}${workday.reason ? `（${workday.reason}）` : ''}`
   return { prompt, materials, model: state.model.model, templateId: template.id, templateVersion: template.version }
 }
 
@@ -154,8 +174,9 @@ function weeklyPreview(input: GenerateWeeklyInput) {
   const reports = input.selectedDates
     .map((date) => state.dailyReports.find((report) => report.reportDate === date && report.status === 'archived'))
     .filter((report): report is DailyReport => !!report)
-  const materials = JSON.stringify({ kind: input.kind, weekStart: input.weekStart, reports, manualInput: input.manualInput, nextWeekPlan: input.nextWeekPlan, preview: true }, null, 2)
-  const prompt = `报告周：${input.weekStart}\n${reports.map((report) => `${report.reportDate}\n${report.content}`).join('\n\n') || '（无已选归档日报）'}\n补充：${input.manualInput}\n下周计划：${input.nextWeekPlan || '（未填写，不得生成计划）'}`
+  const workdayStatuses = Array.from({ length: 7 }, (_, index) => workdayStatus(addDays(input.weekStart, index)))
+  const materials = JSON.stringify({ kind: input.kind, weekStart: input.weekStart, reports, manualInput: input.manualInput, nextWeekPlan: input.nextWeekPlan, workdayStatuses, preview: true }, null, 2)
+  const prompt = `报告周：${input.weekStart}\n${reports.map((report) => `${report.reportDate}\n${report.content}`).join('\n\n') || '（无已选归档日报）'}\n补充：${input.manualInput}\n下周计划：${input.nextWeekPlan || '（未填写，不得生成计划）'}\n每日日历状态：\n${workdayStatuses.map((status) => `${status.date}：${status.label}`).join('\n')}`
   return {
     kind: input.kind,
     weekStart: input.weekStart,
@@ -322,6 +343,27 @@ export async function executePreviewCommand<T>(name: string, args?: Record<strin
       state.prompts.push({ id: nextId(state.prompts), ...value, version, active: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
       return clone(state.prompts.at(-1)) as T
     }
+    case 'get_workday_settings':
+      return clone(state.workdaySettings) as T
+    case 'save_workday_weekdays':
+      state.workdaySettings.weekdays = [...(args?.weekdays as number[])]
+      return undefined as T
+    case 'upsert_workday_override': {
+      const value = input<WorkdayOverrideInput>(args)
+      const existing = state.workdaySettings.overrides.find((item) => item.date === value.date && item.kind === value.kind)
+      if (existing) {
+        existing.reason = value.reason
+        existing.updatedAt = new Date().toISOString()
+      } else {
+        state.workdaySettings.overrides.push({ id: nextId(state.workdaySettings.overrides), ...value, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+      }
+      return clone(existing || state.workdaySettings.overrides.at(-1)) as T
+    }
+    case 'delete_workday_override':
+      state.workdaySettings.overrides = state.workdaySettings.overrides.filter((item) => item.id !== args?.id)
+      return undefined as T
+    case 'get_workday_status':
+      return workdayStatus(args?.date as string) as T
     case 'list_reminder_rules':
       return clone(state.reminderRules) as T
     case 'save_reminder_rule': {

@@ -6,3 +6,33 @@
 .data-facts span { padding: 5px 9px; color: #577069; font-size: 11px; background: #edf5f3; border-radius: 5px; }
 .selected-backup { padding: 10px; overflow-wrap: anywhere; color: #526b72; font-size: 12px; background: #f4f7f8; border-radius: 6px; }
 @media (max-width: 900px) { .reminder-form { grid-template-columns: 1fr; } }
+
+.workday-summary {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  color: #526b72;
+  font-size: 12px;
+  background: #f2f6f7;
+  border-radius: 7px;
+}
+
+.workday-summary .text-button {
+  flex-shrink: 0;
+}
+
+.weekday-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+}
+
+@media (max-width: 800px) {
+  .workday-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

@@ -10,6 +10,7 @@ mod storage;
 mod system_service;
 mod weekly_ai_service;
 mod windowing;
+mod workday_service;
 
 use storage::Storage;
 use tauri::{Manager, WindowEvent};
@@ -95,6 +96,11 @@ pub fn run() {
             commands::delete_api_key,
             commands::list_prompt_templates,
             commands::save_prompt_template,
+            commands::get_workday_settings,
+            commands::save_workday_weekdays,
+            commands::upsert_workday_override,
+            commands::delete_workday_override,
+            commands::get_workday_status,
             commands::list_reminder_rules,
             commands::save_reminder_rule,
             commands::list_reminder_logs,

@@ -174,3 +174,65 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
+
+.day-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #d8e1e7;
+  border-radius: 10px;
+}
+
+.day-status-banner strong {
+  font-size: 14px;
+}
+
+.day-status-banner p {
+  margin: 5px 0 0;
+  color: #6b7c84;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.day-status-banner.rest-day {
+  color: #526a78;
+  background: #f0f4f7;
+}
+
+.day-status-banner.overtime-day {
+  color: #28695b;
+  background: #eaf6f1;
+  border-color: #bfddd2;
+}
+
+.overtime-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.overtime-actions input {
+  width: 180px;
+  min-height: 36px;
+  padding: 7px 10px;
+  color: #31464f;
+  background: #ffffff;
+  border: 1px solid #cbd7dc;
+  border-radius: 7px;
+}
+
+@media (max-width: 800px) {
+  .day-status-banner,
+  .overtime-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .overtime-actions input {
+    width: 100%;
+  }
+}

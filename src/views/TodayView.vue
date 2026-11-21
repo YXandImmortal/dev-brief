@@ -16,6 +16,8 @@ import {
   saveDailyReport,
 } from '../services/reportService'
 import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
+import type { WorkdayStatus } from '../types/settings'
+import { deleteWorkdayOverride, getWorkdayStatus, upsertWorkdayOverride } from '../services/workdayService'
 import type { DailyReport, GenerateDailyInput, GenerationPreview } from '../types/report'
 
 const route = useRoute()
@@ -25,6 +27,9 @@ type LoadState = 'loading' | 'ready' | 'error'
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
 const reportDate = ref(toLocalDateKey(new Date()))
+const workdayStatus = ref<WorkdayStatus | null>(null)
+const overtimeReason = ref('')
+const workdayBusy = ref(false)
 const report = ref<DailyReport | null>(null)
 const manualInput = ref('')
 const content = ref('')
@@ -103,11 +108,14 @@ async function loadReport() {
   loadState.value = 'loading'
   errorMessage.value = ''
   successMessage.value = ''
+  workdayStatus.value = null
   try {
-    const [daily, dailyCommits] = await Promise.all([
+    const [daily, dailyCommits, status] = await Promise.all([
       getDailyReport(reportDate.value),
       listDailyCommits(reportDate.value),
+      getWorkdayStatus(reportDate.value),
     ])
+    workdayStatus.value = status
     applyReport(daily)
     commits.value = dailyCommits
     selectedCommitIds.value = dailyCommits.map((commit) => commit.id)
@@ -234,6 +242,31 @@ async function generate() {
   }
 }
 
+async function toggleOvertime() {
+  if (!workdayStatus.value || workdayBusy.value) return
+  workdayBusy.value = true
+  errorMessage.value = ''
+  try {
+    if (workdayStatus.value.overrideKind === 'overtime' && workdayStatus.value.overrideId !== null) {
+      await deleteWorkdayOverride(workdayStatus.value.overrideId)
+      successMessage.value = '已取消该日期的临时加班标记。'
+    } else {
+      await upsertWorkdayOverride({
+        date: reportDate.value,
+        kind: 'overtime',
+        reason: overtimeReason.value.trim(),
+      })
+      overtimeReason.value = ''
+      successMessage.value = '已标记该日期为临时加班，周报和提醒将同步使用。'
+    }
+    workdayStatus.value = await getWorkdayStatus(reportDate.value)
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    workdayBusy.value = false
+  }
+}
+
 async function archiveReport() {
   if (!report.value || !canArchive.value) return
   if (!window.confirm('请确认已核对日报内容。归档仅表示本地审核完成，是否继续？')) return
@@ -343,6 +376,49 @@ onBeforeUnmount(clearSaveTimer)
     </div>
 
     <template v-else>
+      <section
+        v-if="workdayStatus && !workdayStatus.isWorkday"
+        class="day-status-banner rest-day"
+      >
+        <div>
+          <strong>{{ workdayStatus.label }}，注意休息。</strong>
+          <p>如果今天确实工作，可以标记临时加班后再整理日报；该标记只作用于当前报告日期。</p>
+        </div>
+        <div class="overtime-actions">
+          <input
+            v-model="overtimeReason"
+            type="text"
+            maxlength="200"
+            placeholder="加班说明（可选）"
+            :disabled="workdayBusy"
+          >
+          <button
+            class="secondary-button"
+            type="button"
+            :disabled="workdayBusy"
+            @click="toggleOvertime"
+          >
+            标记临时加班
+          </button>
+        </div>
+      </section>
+      <section
+        v-else-if="workdayStatus?.overrideKind === 'overtime'"
+        class="day-status-banner overtime-day"
+      >
+        <div>
+          <strong>已标记临时加班</strong>
+          <p>{{ workdayStatus.reason || '该日期按工作日处理，周报和提醒会同步使用此状态。' }}</p>
+        </div>
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="workdayBusy"
+          @click="toggleOvertime"
+        >
+          取消加班标记
+        </button>
+      </section>
       <ol
         class="workflow-steps"
         aria-label="日报处理流程"

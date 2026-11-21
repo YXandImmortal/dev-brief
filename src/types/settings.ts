@@ -110,3 +110,36 @@ export interface ReminderLog {
   detail: string
   createdAt: string
 }
+
+export type WorkdayOverrideKind = 'holiday' | 'overtime'
+
+export interface WorkdayOverride {
+  id: number
+  date: string
+  kind: WorkdayOverrideKind
+  reason: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface WorkdayOverrideInput {
+  date: string
+  kind: WorkdayOverrideKind
+  reason: string
+}
+
+export interface WorkdaySettings {
+  weekdays: number[]
+  overrides: WorkdayOverride[]
+}
+
+export interface WorkdayStatus {
+  date: string
+  weekday: number
+  baseWorkday: boolean
+  isWorkday: boolean
+  overrideKind: WorkdayOverrideKind | null
+  overrideId: number | null
+  reason: string
+  label: string
+}

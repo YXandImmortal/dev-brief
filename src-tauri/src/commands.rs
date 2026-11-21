@@ -7,12 +7,14 @@ use crate::models::{
     GenerationPreview, GitSettingsInput, GitStatus, ModelSettings, ModelSettingsInput,
     OperationResult, PromptTemplate, PromptTemplateInput, ReminderLog, ReminderRule,
     ReminderRuleInput, ReportVersion, Repository, RepositoryInput, SaveWeeklyReportInput,
-    ScanResult, WeeklyCoverageDay, WeeklyGenerationPreview, WeeklyReport,
+    ScanResult, WeeklyCoverageDay, WeeklyGenerationPreview, WeeklyReport, WorkdayOverride,
+    WorkdayOverrideInput, WorkdaySettings, WorkdayStatus,
 };
 use crate::reminder_service;
 use crate::storage::{DailyReport, SaveDailyReportInput, Storage};
 use crate::system_service;
 use crate::weekly_ai_service;
+use crate::workday_service;
 use chrono::{Local, Utc};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_autostart::ManagerExt;
@@ -294,6 +296,40 @@ pub fn save_prompt_template(
     storage: State<'_, Storage>,
 ) -> Result<PromptTemplate, CommandError> {
     storage.save_prompt_template(input)
+}
+
+#[tauri::command]
+pub fn get_workday_settings(storage: State<'_, Storage>) -> Result<WorkdaySettings, CommandError> {
+    storage.workday_settings()
+}
+
+#[tauri::command]
+pub fn save_workday_weekdays(
+    weekdays: Vec<u8>,
+    storage: State<'_, Storage>,
+) -> Result<(), CommandError> {
+    storage.save_workday_weekdays(&weekdays)
+}
+
+#[tauri::command]
+pub fn upsert_workday_override(
+    input: WorkdayOverrideInput,
+    storage: State<'_, Storage>,
+) -> Result<WorkdayOverride, CommandError> {
+    storage.upsert_workday_override(input)
+}
+
+#[tauri::command]
+pub fn delete_workday_override(id: i64, storage: State<'_, Storage>) -> Result<(), CommandError> {
+    storage.delete_workday_override(id)
+}
+
+#[tauri::command]
+pub fn get_workday_status(
+    date: String,
+    storage: State<'_, Storage>,
+) -> Result<WorkdayStatus, CommandError> {
+    workday_service::get_status(&storage, &date)
 }
 
 #[tauri::command]

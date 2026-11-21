@@ -199,6 +199,8 @@ pub struct WeeklyCoverageDay {
     pub status: String,
     pub selected: bool,
     pub excluded: bool,
+    pub is_workday: bool,
+    pub override_kind: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -276,4 +278,43 @@ pub struct GitSettingsInput {
     pub git_path: String,
     pub include_merges: bool,
     pub timeout_seconds: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkdayOverride {
+    pub id: i64,
+    pub date: String,
+    pub kind: String,
+    pub reason: String,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkdayOverrideInput {
+    pub date: String,
+    pub kind: String,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkdaySettings {
+    pub weekdays: Vec<u8>,
+    pub overrides: Vec<WorkdayOverride>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkdayStatus {
+    pub date: String,
+    pub weekday: u8,
+    pub base_workday: bool,
+    pub is_workday: bool,
+    pub override_kind: Option<String>,
+    pub override_id: Option<i64>,
+    pub reason: String,
+    pub label: String,
 }

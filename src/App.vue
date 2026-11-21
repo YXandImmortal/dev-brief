@@ -15,6 +15,7 @@ const navigation = [
   { to: '/weekly', label: '周报生成与历史', icon: '周' },
   { to: '/repositories', label: '仓库和作者', icon: '仓' },
   { to: '/model', label: '模型与提示词', icon: '模' },
+  { to: '/workdays', label: '工作日设置', icon: '工' },
   { to: '/reminders', label: '提醒设置', icon: '醒' },
   { to: '/data', label: '数据与通用设置', icon: '数' },
 ]
@@ -72,7 +73,7 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
         </RouterLink>
       </nav>
       <div class="sidebar-footer">
-        <span>本地优先 · 人工审核</span><strong>v0.1.0</strong>
+        <span>本地优先 · 人工审核</span><strong>v0.1.1</strong>
       </div>
     </aside>
     <main class="main-content">
@@ -92,6 +93,7 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
             <option value="empty">空白状态</option>
             <option value="long">长文本</option>
             <option value="error">错误场景</option>
+            <option value="rest">休息日</option>
           </select>
         </label>
       </div>

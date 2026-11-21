@@ -1,4 +1,5 @@
 import type { ReportStatus } from './report'
+import type { WorkdayOverrideKind } from './settings'
 
 export type WeeklyKind = 'company' | 'school'
 
@@ -30,6 +31,8 @@ export interface WeeklyCoverageDay {
   status: 'archived' | 'draft' | 'missing'
   selected: boolean
   excluded: boolean
+  isWorkday: boolean
+  overrideKind: WorkdayOverrideKind | null
 }
 
 export interface SaveWeeklyReportInput {

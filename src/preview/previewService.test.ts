@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toLocalDateKey } from '../domain/date'
+import { mondayOfWeek, toLocalDateKey } from '../domain/date'
 import type { GenerateDailyInput } from '../types/report'
 import { executePreviewCommand } from './previewService'
 
@@ -25,5 +25,23 @@ describe('preview command adapter', () => {
     await executePreviewCommand('archive_daily_report', { reportDate })
     const report = await executePreviewCommand<{ status: string }>('get_daily_report', { reportDate })
     expect(report.status).toBe('archived')
+  })
+
+  it('links overtime status with weekly coverage and cancellation', async () => {
+    const date = toLocalDateKey(new Date())
+    const before = await executePreviewCommand<{ isWorkday: boolean }>('get_workday_status', { date })
+    const overtime = await executePreviewCommand<{ id: number }>('upsert_workday_override', {
+      input: { date, kind: 'overtime', reason: '预览加班' },
+    })
+    const status = await executePreviewCommand<{ isWorkday: boolean; label: string }>('get_workday_status', { date })
+    expect(status.isWorkday).toBe(true)
+    expect(status.label).toBe('临时加班')
+    const coverage = await executePreviewCommand<Array<{ overrideKind: string | null }>>('get_weekly_coverage', {
+      weekStart: mondayOfWeek(date),
+    })
+    expect(coverage.some((day) => day.overrideKind === 'overtime')).toBe(true)
+    await executePreviewCommand('delete_workday_override', { id: overtime.id })
+    const restored = await executePreviewCommand<{ isWorkday: boolean }>('get_workday_status', { date })
+    expect(restored.isWorkday).toBe(before.isWorkday)
   })
 })

@@ -64,6 +64,17 @@ fn check_reminders(app: &AppHandle) -> Result<(), CommandError> {
         let Some(candidate) = candidate(&rule, now) else {
             continue;
         };
+        let workday = storage.get_workday_status(&candidate.period)?;
+        if rule.kind == "daily" && !workday.is_workday {
+            storage.record_reminder_log(
+                &candidate.rule_kind,
+                &candidate.period,
+                &candidate.scheduled.to_rfc3339(),
+                "skipped",
+                &format!("{}，日报提醒跳过。", workday.label),
+            )?;
+            continue;
+        }
         let archived = match rule.kind.as_str() {
             "daily" => storage
                 .get_daily_report(&candidate.period)?
@@ -75,7 +86,13 @@ fn check_reminders(app: &AppHandle) -> Result<(), CommandError> {
                 .unwrap_or(false),
             _ => false,
         };
-        let Some(pending) = evaluate(&rule, &candidate, now, archived) else {
+        let Some(pending) = evaluate_with_workday(
+            &rule,
+            &candidate,
+            now,
+            archived,
+            workday.override_kind.as_deref() == Some("overtime"),
+        ) else {
             continue;
         };
         let Some(log) = storage.record_reminder_log(
@@ -138,10 +155,6 @@ struct PendingReminder {
 fn candidate(rule: &ReminderRule, now: DateTime<Local>) -> Option<Candidate> {
     let (hour, minute) = parse_time(&rule.time_of_day)?;
     let (due_date, period) = if rule.kind == "daily" {
-        let weekday = now.weekday().number_from_monday() as u8;
-        if !rule.weekdays.contains(&weekday) {
-            return None;
-        }
         (now.date_naive(), now.format("%Y-%m-%d").to_string())
     } else {
         let current_weekday = now.weekday().number_from_monday() as i64;
@@ -166,11 +179,22 @@ fn candidate(rule: &ReminderRule, now: DateTime<Local>) -> Option<Candidate> {
     })
 }
 
+#[cfg(test)]
 fn evaluate(
     rule: &ReminderRule,
     candidate: &Candidate,
     now: DateTime<Local>,
     archived: bool,
+) -> Option<PendingReminder> {
+    evaluate_with_workday(rule, candidate, now, archived, false)
+}
+
+fn evaluate_with_workday(
+    rule: &ReminderRule,
+    candidate: &Candidate,
+    now: DateTime<Local>,
+    archived: bool,
+    overtime: bool,
 ) -> Option<PendingReminder> {
     let (action, detail) = if archived {
         ("skipped", "对应报告已归档，本次提醒跳过。")
@@ -195,7 +219,8 @@ fn evaluate(
         detail: detail.to_owned(),
         title,
         body: format!(
-            "报告周期：{}，截止 {}。点击打开对应页面；归档后不再提醒。",
+            "{}报告周期：{}，截止 {}。点击打开对应页面；归档后不再提醒。",
+            if overtime { "临时加班日，" } else { "" },
             candidate.period,
             candidate.due.format("%Y-%m-%d %H:%M")
         ),
@@ -271,7 +296,7 @@ mod tests {
             .with_ymd_and_hms(2026, 11, 21, 17, 45, 0)
             .single()
             .unwrap();
-        assert!(candidate(&rule, saturday).is_none());
+        assert!(candidate(&rule, saturday).is_some());
     }
 
     #[test]
@@ -284,5 +309,13 @@ mod tests {
         let candidate = candidate(&rule, at(17, 45)).unwrap();
         assert_eq!(candidate.period, "2026-11-16");
         assert_eq!(candidate.due.hour(), 18);
+    }
+
+    #[test]
+    fn overtime_notification_is_explicit() {
+        let rule = daily_rule(true);
+        let candidate = candidate(&rule, at(17, 45)).unwrap();
+        let pending = evaluate_with_workday(&rule, &candidate, at(17, 45), false, true).unwrap();
+        assert!(pending.body.contains("临时加班日"));
     }
 }

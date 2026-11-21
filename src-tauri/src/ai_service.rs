@@ -2,6 +2,7 @@ use crate::credential_service;
 use crate::error::CommandError;
 use crate::models::{
     CommitSnapshot, GenerateDailyInput, GenerationPreview, ModelSettings, OperationResult,
+    WorkdayStatus,
 };
 use crate::storage::{DailyGenerationRecord, DailyReport, Storage};
 use serde_json::{json, Value};
@@ -19,7 +20,13 @@ pub fn daily_preview(
     let settings = storage.model_settings(credential_service::has_api_key()?)?;
     validate_model_url(&settings)?;
     let commit_text = format_commits(&commits);
-    let materials = daily_materials(&input.report_date, &input.manual_input, &commits)?;
+    let workday_status = crate::workday_service::get_status(storage, &input.report_date)?;
+    let materials = daily_materials(
+        &input.report_date,
+        &input.manual_input,
+        &commits,
+        &workday_status,
+    )?;
     let mut variables = HashMap::from([
         ("reportType".to_owned(), "公司日报".to_owned()),
         ("date".to_owned(), input.report_date.clone()),
@@ -33,7 +40,16 @@ pub fn daily_preview(
             },
         ),
     ]);
-    let prompt = render_template(&template.content, &mut variables);
+    let prompt = format!(
+        "{}\n\n日历状态：{}（{}）",
+        render_template(&template.content, &mut variables),
+        workday_status.label,
+        if workday_status.reason.is_empty() {
+            "用户提供的日历事实"
+        } else {
+            &workday_status.reason
+        }
+    );
     Ok(GenerationPreview {
         prompt,
         materials,
@@ -95,11 +111,13 @@ fn daily_materials(
     report_date: &str,
     manual_input: &str,
     commits: &[CommitSnapshot],
+    workday_status: &WorkdayStatus,
 ) -> Result<String, CommandError> {
     let materials = json!({
         "reportType": "公司日报",
         "date": report_date,
         "manualInput": manual_input,
+        "workdayStatus": workday_status,
         "commits": commits.iter().map(|commit| json!({
             "repository": commit.repository_alias,
             "hash": commit.commit_hash,

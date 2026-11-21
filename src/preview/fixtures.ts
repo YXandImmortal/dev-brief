@@ -9,6 +9,7 @@ import type {
   ReminderLog,
   ReminderRule,
   Repository,
+  WorkdaySettings,
 } from '../types/settings'
 import type { WeeklyReport } from '../types/weekly'
 
@@ -30,6 +31,7 @@ export interface PreviewState {
   reminderRules: ReminderRule[]
   reminderLogs: ReminderLog[]
   autostart: boolean
+  workdaySettings: WorkdaySettings
 }
 
 const timestamp = '2026-11-21T04:00:00.000Z'
@@ -164,6 +166,7 @@ function baseState(scenario: PreviewScenario): PreviewState {
     ],
     reminderLogs: [{ id: 1, ruleKind: 'daily', targetPeriod: today, scheduledAt: timestamp, actualAt: timestamp, action: 'sent', detail: '按计划触发提醒（预览）。', createdAt: timestamp }],
     autostart: false,
+    workdaySettings: { weekdays: [1, 2, 3, 4, 5], overrides: [] },
   }
 }
 
@@ -179,9 +182,22 @@ export function createPreviewState(scenario: PreviewScenario): PreviewState {
     state.weeklySelected = {}
     state.versions = []
     state.reminderLogs = []
+    state.workdaySettings.overrides = []
     state.model.hasApiKey = false
   }
+  if (scenario === 'rest') {
+    state.workdaySettings.weekdays = []
+    state.workdaySettings.overrides = []
+  }
   if (scenario === 'long') {
+    state.workdaySettings.overrides.push({
+      id: 1,
+      date: state.dailyReports[0].reportDate,
+      kind: 'overtime',
+      reason: '长文本与加班样式验证',
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    })
     const longText = '这是一个用于检查长中文内容换行的虚构段落。'.repeat(40)
     state.repositories[0].path = 'D:/Preview/这是一个特别长的中文目录名称/包含空格与 Unicode 的本地仓库路径/DevBrief'
     state.repositories[0].alias = '一个用于验证侧栏和记录行不会溢出的超长仓库别名'

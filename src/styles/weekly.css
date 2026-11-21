@@ -33,3 +33,30 @@
     grid-template-columns: 1fr;
   }
 }
+
+.coverage-day.rest-day {
+  color: #73818c;
+  background: repeating-linear-gradient(135deg, #f2f5f7, #f2f5f7 8px, #e9eef1 8px, #e9eef1 16px);
+  border-color: #d5dee4;
+}
+
+.coverage-day.overtime-day {
+  color: #236b5a;
+  background: #e5f5ee;
+  border-color: #8fcbb8;
+  box-shadow: inset 0 0 0 1px rgb(46 131 115 / 8%);
+}
+
+.rest-label,
+.overtime-label {
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.rest-label {
+  color: #7b8790;
+}
+
+.overtime-label {
+  color: #287563;
+}

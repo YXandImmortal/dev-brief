@@ -12,6 +12,13 @@ describe('preview fixtures', () => {
     expect(populated.weeklyReports.map((report) => report.kind)).toEqual(['company', 'school'])
   })
 
+  it('provides deterministic rest-day and overtime states', () => {
+    const rest = createPreviewState('rest')
+    const overtime = createPreviewState('long')
+    expect(rest.workdaySettings.weekdays).toHaveLength(0)
+    expect(overtime.workdaySettings.overrides[0].kind).toBe('overtime')
+  })
+
   it('covers long text and error scenarios without real credentials', () => {
     const long = createPreviewState('long')
     const error = createPreviewState('error')
