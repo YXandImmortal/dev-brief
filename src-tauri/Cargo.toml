@@ -1,6 +1,6 @@
 [package]
 name = "devbrief"
-version = "0.1.1"
+version = "0.1.2"
 description = "A local-first work report assistant"
 edition = "2021"
 
@@ -19,6 +19,7 @@ reqwest = { version = "0.13.5", features = ["json"] }
 rusqlite = { version = "0.43.0", features = ["bundled", "backup"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-dialog = "2"

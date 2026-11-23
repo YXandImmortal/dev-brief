@@ -7,7 +7,7 @@ pub const DAILY_PROMPT: &str = r#"你是开发者的中文工作报告助手。�
 报告日期：{{date}}
 
 必须遵守：
-1. 只能依据下方提交元数据和手工描述组织语言，不得虚构需求、指标、成果、问题或计划。
+1. 只能依据下方提交元数据、未提交修改事实和手工描述组织语言，不得虚构需求、指标、成果、问题或计划。
 2. Git 数据不能证明会议、调试、学习或未提交工作；无提交不等于无工作。
 3. 信息不足时输出简短草稿并注明可补充的信息，不得为篇幅补全事实。
 4. 不输出源代码、diff 或与本报告无关的解释。
@@ -59,6 +59,9 @@ pub fn seed_defaults(connection: &Connection) -> Result<(), CommandError> {
         ("model_base_url", "https://api.deepseek.com"),
         ("model_name", "deepseek-chat"),
         ("model_timeout_seconds", "60"),
+        ("uncommitted_max_files", "3"),
+        ("uncommitted_max_file_kib", "12"),
+        ("uncommitted_max_total_kib", "24"),
         ("autostart", "false"),
     ] {
         connection.execute(

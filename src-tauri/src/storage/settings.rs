@@ -3,7 +3,7 @@ use crate::error::CommandError;
 use crate::models::{
     AuthorIdentity, AuthorIdentityInput, GitSettingsInput, ModelSettings, ModelSettingsInput,
     PromptTemplate, PromptTemplateInput, ReminderRule, ReminderRuleInput, Repository,
-    RepositoryInput,
+    RepositoryInput, UncommittedPolicy,
 };
 use chrono::NaiveTime;
 use rusqlite::{params, OptionalExtension, Row};
@@ -208,6 +208,39 @@ impl Storage {
         self.set_setting("git_path", input.git_path.trim())?;
         self.set_setting("include_merges", &input.include_merges.to_string())?;
         self.set_setting("git_timeout_seconds", &input.timeout_seconds.to_string())?;
+        Ok(())
+    }
+
+    pub fn uncommitted_policy(&self) -> Result<UncommittedPolicy, CommandError> {
+        Ok(UncommittedPolicy {
+            max_files: self.setting_u64("uncommitted_max_files", 3)? as usize,
+            max_file_kib: self.setting_u64("uncommitted_max_file_kib", 12)? as usize,
+            max_total_kib: self.setting_u64("uncommitted_max_total_kib", 24)? as usize,
+        })
+    }
+
+    pub fn save_uncommitted_policy(&self, input: UncommittedPolicy) -> Result<(), CommandError> {
+        if !(1..=10).contains(&input.max_files) {
+            return Err(CommandError::invalid_input(
+                "代码片段文件数应设置为 1 至 10 个。",
+            ));
+        }
+        if !(1..=1024).contains(&input.max_file_kib) {
+            return Err(CommandError::invalid_input(
+                "单文件片段上限应设置为 1 至 1024 KiB。",
+            ));
+        }
+        if !(1..=2048).contains(&input.max_total_kib) {
+            return Err(CommandError::invalid_input(
+                "片段合计上限应设置为 1 至 2048 KiB。",
+            ));
+        }
+        self.set_setting("uncommitted_max_files", &input.max_files.to_string())?;
+        self.set_setting("uncommitted_max_file_kib", &input.max_file_kib.to_string())?;
+        self.set_setting(
+            "uncommitted_max_total_kib",
+            &input.max_total_kib.to_string(),
+        )?;
         Ok(())
     }
 

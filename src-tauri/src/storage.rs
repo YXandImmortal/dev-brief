@@ -11,6 +11,7 @@ pub(crate) mod backup;
 pub(crate) mod commits;
 pub(crate) mod reminders;
 pub(crate) mod settings;
+pub(crate) mod uncommitted;
 pub(crate) mod weekly;
 pub(crate) mod workdays;
 
@@ -19,6 +20,10 @@ const MIGRATIONS: &[(i64, &str)] = &[
     (2, include_str!("../migrations/0002_mvp.sql")),
     (3, include_str!("../migrations/0003_weekly_selection.sql")),
     (4, include_str!("../migrations/0004_workdays.sql")),
+    (
+        5,
+        include_str!("../migrations/0005_uncommitted_changes.sql"),
+    ),
 ];
 const MAX_MANUAL_INPUT_CHARS: usize = 20_000;
 const MAX_CONTENT_CHARS: usize = 100_000;
@@ -49,6 +54,8 @@ pub struct SaveDailyReportInput {
     pub content: String,
     #[serde(default)]
     pub commit_ids: Vec<i64>,
+    #[serde(default)]
+    pub uncommitted: Vec<crate::models::UncommittedSelectionInput>,
 }
 
 #[derive(Debug)]
@@ -61,6 +68,7 @@ pub struct DailyGenerationRecord {
     pub prompt_snapshot: String,
     pub input_materials: String,
     pub commit_ids: Vec<i64>,
+    pub uncommitted: Vec<crate::models::UncommittedSelectionInput>,
 }
 
 pub struct Storage {
@@ -118,7 +126,7 @@ impl Storage {
 
         connection.execute_batch(
             "PRAGMA application_id = 1145854513;
-             PRAGMA user_version = 4;",
+             PRAGMA user_version = 5;",
         )?;
         crate::defaults::seed_defaults(connection)?;
         Ok(())
@@ -163,6 +171,7 @@ impl Storage {
         validate_report_date(&input.report_date)?;
         validate_lengths(&input.manual_input, &input.content)?;
         let commits = self.commits_by_ids(&input.report_date, &input.commit_ids)?;
+        let uncommitted = self.selected_uncommitted(&input.report_date, &input.uncommitted)?;
         let mut connection = self.lock_connection()?;
         let transaction = connection.transaction()?;
         transaction.execute(
@@ -178,6 +187,7 @@ impl Storage {
         let report = find_by_date(&transaction, &input.report_date)?
             .ok_or_else(|| CommandError::not_found("保存后未能读取日报，请重试。"))?;
         replace_daily_commit_links(&transaction, report.id, &commits)?;
+        uncommitted::replace_daily_uncommitted_links(&transaction, report.id, &uncommitted)?;
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
@@ -216,6 +226,7 @@ impl Storage {
         validate_report_date(&input.report_date)?;
         validate_lengths(&input.manual_input, &input.content)?;
         let commits = self.commits_by_ids(&input.report_date, &input.commit_ids)?;
+        let uncommitted = self.selected_uncommitted(&input.report_date, &input.uncommitted)?;
         let mut connection = self.lock_connection()?;
         let timestamp = now();
         let transaction = connection.transaction()?;
@@ -265,6 +276,7 @@ impl Storage {
         let report = find_by_date(&transaction, &input.report_date)?
             .ok_or_else(|| CommandError::not_found("生成后未能保存日报。"))?;
         replace_daily_commit_links(&transaction, report.id, &commits)?;
+        uncommitted::replace_daily_uncommitted_links(&transaction, report.id, &uncommitted)?;
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
@@ -416,6 +428,7 @@ mod tests {
                 manual_input: "联调本地保存接口".to_owned(),
                 content: "完成日报草稿持久化与归档。".to_owned(),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         assert_eq!(saved.manual_input, "联调本地保存接口");
@@ -472,6 +485,7 @@ mod tests {
                 prompt_snapshot: "prompt-v1".to_owned(),
                 input_materials: "{}".to_owned(),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         let report = storage
@@ -484,6 +498,7 @@ mod tests {
                 prompt_snapshot: "prompt-v2".to_owned(),
                 input_materials: "{}".to_owned(),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         let versions = storage.list_report_versions("daily", report.id).unwrap();

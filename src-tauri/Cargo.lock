@@ -1012,7 +1012,7 @@ dependencies = [
 
 [[package]]
 name = "devbrief"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "chrono",
  "dunce",
@@ -1023,6 +1023,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",

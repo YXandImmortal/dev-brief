@@ -125,12 +125,14 @@ pub struct GenerationPreview {
     pub template_version: i64,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerateDailyInput {
     pub report_date: String,
     pub manual_input: String,
     pub commit_ids: Vec<i64>,
+    #[serde(default)]
+    pub uncommitted: Vec<UncommittedSelectionInput>,
     pub allow_overwrite: bool,
 }
 
@@ -317,4 +319,93 @@ pub struct WorkdayStatus {
     pub override_id: Option<i64>,
     pub reason: String,
     pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedFile {
+    pub id: i64,
+    pub path: String,
+    pub change_kind: String,
+    pub staged_status: String,
+    pub added_lines: i64,
+    pub deleted_lines: i64,
+    pub is_binary: bool,
+    pub is_sensitive: bool,
+    pub selected: bool,
+    pub include_in_prompt: bool,
+    pub snippet: Option<String>,
+    pub snippet_hash: Option<String>,
+    pub content_hash: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedSnapshot {
+    pub id: i64,
+    pub repository_id: i64,
+    pub repository_alias: String,
+    pub repository_path: String,
+    pub report_date: String,
+    pub scanned_at: String,
+    pub test_status: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub files: Vec<UncommittedFile>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedRepositoryResult {
+    pub repository_id: i64,
+    pub repository_alias: String,
+    pub snapshot: Option<UncommittedSnapshot>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedScanResult {
+    pub report_date: String,
+    pub scanned_at: String,
+    pub repositories: Vec<UncommittedRepositoryResult>,
+    pub total_files: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedSelectionInput {
+    pub report_date: String,
+    pub repository_id: i64,
+    pub file_ids: Vec<i64>,
+    pub snippet_file_ids: Vec<i64>,
+    pub test_status: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedSnippet {
+    pub file_id: i64,
+    pub path: String,
+    pub snippet: String,
+    pub snippet_hash: String,
+    pub size_bytes: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UncommittedPolicy {
+    pub max_files: usize,
+    pub max_file_kib: usize,
+    pub max_total_kib: usize,
+}
+
+impl UncommittedPolicy {
+    pub fn max_file_bytes(&self) -> usize {
+        self.max_file_kib.saturating_mul(1024)
+    }
+
+    pub fn max_total_bytes(&self) -> usize {
+        self.max_total_kib.saturating_mul(1024)
+    }
 }

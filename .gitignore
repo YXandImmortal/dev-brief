@@ -11,6 +11,7 @@ src-tauri/gen/
 .env.*
 !.env.example
 artifacts/
+.tmp-uncommitted/
 .DS_Store
 Thumbs.db
 

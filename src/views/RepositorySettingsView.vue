@@ -14,7 +14,9 @@ import {
   selectDirectory,
   setRepositoryEnabled,
 } from '../services/settingsService'
+import { getUncommittedPolicy, saveUncommittedPolicy } from '../services/uncommittedService'
 import type { AuthorIdentity, GitStatus, Repository } from '../types/settings'
+import { DEFAULT_UNCOMMITTED_POLICY } from '../types/uncommitted'
 
 const previewMode = isStylePreview()
 const repositories = ref<Repository[]>([])
@@ -28,6 +30,8 @@ const saving = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const originalGitSettings = ref('{}')
+const uncommittedPolicy = ref({ ...DEFAULT_UNCOMMITTED_POLICY })
+const originalUncommittedPolicy = ref(JSON.stringify(DEFAULT_UNCOMMITTED_POLICY))
 const hasUnsavedChanges = computed(
   () =>
     repositoryForm.value.path.trim().length > 0 ||
@@ -35,18 +39,22 @@ const hasUnsavedChanges = computed(
     authorForm.value.email.trim().length > 0 ||
     authorForm.value.username.trim().length > 0 ||
     authorForm.value.aliases.trim().length > 0 ||
-    JSON.stringify(gitForm.value) !== originalGitSettings.value,
+    JSON.stringify(gitForm.value) !== originalGitSettings.value ||
+    JSON.stringify(uncommittedPolicy.value) !== originalUncommittedPolicy.value,
 )
 
 async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [repositoryData, authorData, status] = await Promise.all([
+    const [repositoryData, authorData, status, policy] = await Promise.all([
       listRepositories(),
       listAuthorIdentities(),
       getGitStatus(),
+      getUncommittedPolicy(),
     ])
+    uncommittedPolicy.value = policy
+    originalUncommittedPolicy.value = JSON.stringify(policy)
     repositories.value = repositoryData
     authors.value = authorData
     gitStatus.value = status
@@ -184,6 +192,21 @@ async function submitGitSettings() {
   }
 }
 
+async function submitUncommittedPolicy() {
+  saving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    uncommittedPolicy.value = await saveUncommittedPolicy(uncommittedPolicy.value)
+    originalUncommittedPolicy.value = JSON.stringify(uncommittedPolicy.value)
+    successMessage.value = '代码片段限制已保存；发送仍需要逐文件加载、预览和勾选。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+  }
+}
+
 onBeforeRouteLeave(() => {
   return !hasUnsavedChanges.value || window.confirm('仓库或作者配置有未保存修改，确定离开吗？')
 })
@@ -277,6 +300,59 @@ onMounted(load)
               :disabled="saving"
             >
               保存并检测
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section class="settings-card">
+        <div class="card-heading">
+          <div>
+            <h3>未提交代码片段限制</h3>
+            <p>默认最多 3 个文件、单文件 12 KiB、合计 24 KiB；超限会拒绝发送，不会静默截断。</p>
+          </div>
+        </div>
+        <form
+          class="form-grid three-columns"
+          @submit.prevent="submitUncommittedPolicy"
+        >
+          <label class="form-field">
+            <span>最多片段文件数</span>
+            <input
+              v-model.number="uncommittedPolicy.maxFiles"
+              type="number"
+              min="1"
+              max="10"
+              required
+            >
+          </label>
+          <label class="form-field">
+            <span>单文件上限（KiB）</span>
+            <input
+              v-model.number="uncommittedPolicy.maxFileKib"
+              type="number"
+              min="1"
+              max="1024"
+              required
+            >
+          </label>
+          <label class="form-field">
+            <span>合计上限（KiB）</span>
+            <input
+              v-model.number="uncommittedPolicy.maxTotalKib"
+              type="number"
+              min="1"
+              max="2048"
+              required
+            >
+          </label>
+          <div class="form-actions full-width">
+            <button
+              class="secondary-button"
+              type="submit"
+              :disabled="saving"
+            >
+              保存片段限制
             </button>
           </div>
         </form>

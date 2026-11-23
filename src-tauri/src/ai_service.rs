@@ -16,15 +16,18 @@ pub fn daily_preview(
     crate::storage::validate_report_date(&input.report_date)?;
     crate::storage::validate_lengths(&input.manual_input, "")?;
     let commits = storage.commits_by_ids(&input.report_date, &input.commit_ids)?;
+    let uncommitted = storage.selected_uncommitted(&input.report_date, &input.uncommitted)?;
     let template = storage.active_prompt("daily")?;
     let settings = storage.model_settings(credential_service::has_api_key()?)?;
     validate_model_url(&settings)?;
     let commit_text = format_commits(&commits);
+    let uncommitted_text = format_uncommitted(&uncommitted);
     let workday_status = crate::workday_service::get_status(storage, &input.report_date)?;
     let materials = daily_materials(
         &input.report_date,
         &input.manual_input,
         &commits,
+        &uncommitted,
         &workday_status,
     )?;
     let mut variables = HashMap::from([
@@ -41,8 +44,9 @@ pub fn daily_preview(
         ),
     ]);
     let prompt = format!(
-        "{}\n\n日历状态：{}（{}）",
+        "{}\n\n{}\n\n日历状态：{}（{}）\n未提交修改仅表示进行中的修改或待验证工作，不得写成已完成或已通过测试；测试状态只能采用下方用户标记。",
         render_template(&template.content, &mut variables),
+        uncommitted_text,
         workday_status.label,
         if workday_status.reason.is_empty() {
             "用户提供的日历事实"
@@ -92,6 +96,7 @@ async fn generate_daily_with_key(
         prompt_snapshot: preview.prompt,
         input_materials: preview.materials,
         commit_ids: input.commit_ids,
+        uncommitted: input.uncommitted,
     })
 }
 
@@ -111,6 +116,7 @@ fn daily_materials(
     report_date: &str,
     manual_input: &str,
     commits: &[CommitSnapshot],
+    uncommitted: &[crate::storage::uncommitted::SelectedUncommitted],
     workday_status: &WorkdayStatus,
 ) -> Result<String, CommandError> {
     let materials = json!({
@@ -128,6 +134,21 @@ fn daily_materials(
             "body": commit.body,
             "isMerge": commit.is_merge,
             "branches": commit.branches,
+        })).collect::<Vec<_>>(),
+        "uncommittedChanges": uncommitted.iter().map(|repository| json!({
+            "repository": repository.repository_alias,
+            "workInProgress": true,
+            "testStatus": repository.test_status,
+            "testStatusSource": if repository.test_status == "passed" { "用户明确确认" } else { "用户标记；工具未执行测试" },
+            "files": repository.files.iter().map(|file| json!({
+                "path": file.path,
+                "changeKind": file.change_kind,
+                "stagedStatus": file.staged_status,
+                "addedLines": file.added_lines,
+                "deletedLines": file.deleted_lines,
+                "contentHash": file.content_hash,
+                "snippet": if file.include_in_prompt { file.snippet.as_deref() } else { None },
+            })).collect::<Vec<_>>()
         })).collect::<Vec<_>>()
     });
     serde_json::to_string_pretty(&materials)
@@ -159,6 +180,42 @@ fn format_commits(commits: &[CommitSnapshot]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n---\n\n")
+}
+
+fn format_uncommitted(repositories: &[crate::storage::uncommitted::SelectedUncommitted]) -> String {
+    if repositories.is_empty() {
+        return "未提交修改：未选择，或未扫描到变更。".to_owned();
+    }
+    let mut sections = vec!["未提交修改（进行中的修改，不代表已完成）：".to_owned()];
+    for repository in repositories {
+        let status = match repository.test_status.as_str() {
+            "pending" => "待测试",
+            "passed" => "已通过（用户明确确认；工具未执行测试）",
+            _ => "未测试",
+        };
+        sections.push(format!(
+            "仓库：{}\n测试状态：{}\n变更文件数：{}",
+            repository.repository_alias,
+            status,
+            repository.files.len()
+        ));
+        for file in &repository.files {
+            sections.push(format!(
+                "文件：{}\n变更类型：{}\n暂存状态：{}\n增加行数：{}\n删除行数：{}",
+                file.path,
+                file.change_kind,
+                file.staged_status,
+                file.added_lines,
+                file.deleted_lines
+            ));
+            if file.include_in_prompt {
+                if let Some(snippet) = &file.snippet {
+                    sections.push(format!("用户主动选择的 diff 片段：\n{snippet}"));
+                }
+            }
+        }
+    }
+    sections.join("\n\n")
 }
 
 pub(crate) fn render_template(template: &str, variables: &mut HashMap<String, String>) -> String {
@@ -281,6 +338,7 @@ mod tests {
     use crate::models::ModelSettingsInput;
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
     use rustls::{ServerConfig, ServerConnection, StreamOwned};
+    use sha2::Digest;
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::Arc;
@@ -299,6 +357,113 @@ mod tests {
         );
         assert_eq!(rendered, "日期：2026-11-21\n提交：（无提交）\n空值：");
         assert!(variables.is_empty());
+    }
+
+    fn uncommitted_fixture() -> (tempfile::TempDir, Storage, GenerateDailyInput, i64) {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("test.db")).unwrap();
+        let repository = storage
+            .save_repository(
+                None,
+                crate::models::RepositoryInput {
+                    path: directory.path().to_string_lossy().to_string(),
+                    alias: "虚构工作仓库".to_owned(),
+                },
+            )
+            .unwrap();
+        let file = storage
+            .upsert_uncommitted_snapshot(
+                repository.id,
+                "2026-11-21",
+                vec![crate::storage::uncommitted::NewUncommittedFile {
+                    path: "src/progress.ts".to_owned(),
+                    change_kind: "modified".to_owned(),
+                    staged_status: "unstaged".to_owned(),
+                    added_lines: 4,
+                    deleted_lines: 1,
+                    is_binary: false,
+                    is_sensitive: false,
+                    content_hash: Some("source-hash-1".to_owned()),
+                }],
+            )
+            .unwrap()
+            .files[0]
+            .clone();
+        let input = GenerateDailyInput {
+            report_date: "2026-11-21".to_owned(),
+            manual_input: "联调测试".to_owned(),
+            commit_ids: vec![],
+            uncommitted: vec![crate::models::UncommittedSelectionInput {
+                report_date: "2026-11-21".to_owned(),
+                repository_id: repository.id,
+                file_ids: vec![file.id],
+                snippet_file_ids: vec![],
+                test_status: "untested".to_owned(),
+            }],
+            allow_overwrite: false,
+        };
+        (directory, storage, input, file.id)
+    }
+
+    #[test]
+    fn uncommitted_snippets_require_explicit_selection() {
+        let (_directory, storage, mut input, file_id) = uncommitted_fixture();
+        let metadata_only = daily_preview(&storage, &input).unwrap();
+        assert!(metadata_only.prompt.contains("src/progress.ts"));
+        assert!(metadata_only.prompt.contains("未测试"));
+        assert!(metadata_only.prompt.contains("进行中的修改"));
+        assert!(!metadata_only.prompt.contains("const progress"));
+        let snippet = "@@ -1 +1 @@\n+const progress = 'pending';";
+        storage
+            .save_uncommitted_snippet(
+                file_id,
+                snippet,
+                &format!("{:x}", sha2::Sha256::digest(snippet.as_bytes())),
+            )
+            .unwrap();
+        input.uncommitted[0].snippet_file_ids.push(file_id);
+        storage
+            .save_uncommitted_selection(input.uncommitted[0].clone())
+            .unwrap();
+        let selected = daily_preview(&storage, &input).unwrap();
+        assert!(selected.prompt.contains(snippet));
+        assert!(selected.materials.contains("const progress"));
+    }
+
+    #[test]
+    fn generated_request_matches_the_uncommitted_preview() {
+        let (base_url, server) = mock_deepseek_server();
+        let (_directory, storage, mut input, file_id) = uncommitted_fixture();
+        storage
+            .save_model_settings(ModelSettingsInput {
+                base_url,
+                model: "mock-model".to_owned(),
+                timeout_seconds: 5,
+            })
+            .unwrap();
+        let snippet = "@@ -1 +1 @@\n+const progress = 'pending';";
+        storage
+            .save_uncommitted_snippet(
+                file_id,
+                snippet,
+                &format!("{:x}", sha2::Sha256::digest(snippet.as_bytes())),
+            )
+            .unwrap();
+        input.uncommitted[0].snippet_file_ids.push(file_id);
+        storage
+            .save_uncommitted_selection(input.uncommitted[0].clone())
+            .unwrap();
+        let preview = daily_preview(&storage, &input).unwrap();
+        let report = tauri::async_runtime::block_on(generate_daily_with_key(
+            &storage,
+            input,
+            "synthetic-test-key",
+        ))
+        .unwrap();
+        let actual_prompt = server.join().unwrap();
+        assert_eq!(actual_prompt, preview.prompt);
+        assert_eq!(report.input_materials, preview.materials);
+        assert_eq!(storage.daily_uncommitted_files(report.id).unwrap().len(), 1);
     }
 
     #[test]
@@ -321,6 +486,7 @@ mod tests {
                     report_date: "2026-11-21".to_owned(),
                     manual_input: "联调测试".to_owned(),
                     commit_ids: vec![],
+                    uncommitted: vec![],
                     allow_overwrite: false,
                 },
                 "synthetic-test-key",
@@ -340,7 +506,7 @@ mod tests {
         assert!(report.prompt_snapshot.unwrap().contains("联调测试"));
     }
 
-    fn mock_deepseek_server() -> (String, thread::JoinHandle<()>) {
+    fn mock_deepseek_server() -> (String, thread::JoinHandle<String>) {
         let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
         let certificate: CertificateDer<'static> = certified.cert.der().clone();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
@@ -368,8 +534,14 @@ mod tests {
                 }
             }
             let request_text = String::from_utf8_lossy(&request);
-            assert!(request_text.contains("mock-model"));
-            assert!(request_text.contains("联调测试"));
+            let body = request_text.split_once("\r\n\r\n").unwrap().1;
+            let request: Value = serde_json::from_str(body).unwrap();
+            assert_eq!(request["model"].as_str(), Some("mock-model"));
+            let prompt = request["messages"][0]["content"]
+                .as_str()
+                .unwrap()
+                .to_owned();
+            assert!(prompt.contains("联调测试"));
             let body = r#"{"choices":[{"message":{"content":"今日工作\n完成本地模拟生成。"}}]}"#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -378,6 +550,7 @@ mod tests {
             );
             tls.write_all(response.as_bytes()).unwrap();
             tls.flush().unwrap();
+            prompt
         });
         (format!("https://localhost:{}", address.port()), server)
     }

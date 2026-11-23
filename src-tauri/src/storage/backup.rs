@@ -96,6 +96,7 @@ mod tests {
                 manual_input: "备份事实".to_owned(),
                 content: "备份前的日报".to_owned(),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         storage.backup_to(backup.to_str().unwrap()).unwrap();
@@ -105,6 +106,7 @@ mod tests {
                 manual_input: String::new(),
                 content: "恢复前的修改".to_owned(),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         storage.restore_from(backup.to_str().unwrap()).unwrap();

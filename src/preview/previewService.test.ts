@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mondayOfWeek, toLocalDateKey } from '../domain/date'
+import { selectionInput } from '../domain/uncommitted'
+import type { UncommittedSelectionInput, UncommittedSnapshot } from '../types/uncommitted'
 import type { GenerateDailyInput } from '../types/report'
 import { executePreviewCommand } from './previewService'
 
@@ -25,6 +27,38 @@ describe('preview command adapter', () => {
     await executePreviewCommand('archive_daily_report', { reportDate })
     const report = await executePreviewCommand<{ status: string }>('get_daily_report', { reportDate })
     expect(report.status).toBe('archived')
+  })
+
+  it('only includes explicitly selected uncommitted snippets and preserves their selection', async () => {
+    const reportDate = toLocalDateKey(new Date())
+    const snapshot = await executePreviewCommand<UncommittedSnapshot>('get_uncommitted_selection', { reportDate, repositoryId: 1 })
+    const selection = selectionInput(snapshot)
+    const input: GenerateDailyInput = {
+      reportDate,
+      manualInput: '验证未提交工作',
+      commitIds: [],
+      uncommitted: [selection],
+      allowOverwrite: false,
+    }
+    const metadataOnly = await executePreviewCommand<{ prompt: string; materials: string }>('preview_daily_generation', { input })
+    expect(metadataOnly.prompt).toContain('src/report/progress.ts')
+    expect(metadataOnly.prompt).toContain('未测试')
+    expect(metadataOnly.prompt).not.toContain('const progress')
+    expect(metadataOnly.materials).not.toContain('.env')
+    const snippet = await executePreviewCommand<{ snippet: string }>('get_uncommitted_snippet', { fileId: 201 })
+    expect(snippet.snippet).toContain('const progress')
+    await executePreviewCommand('save_uncommitted_selection', {
+      input: { ...selection, snippetFileIds: [201], testStatus: 'pending' } satisfies UncommittedSelectionInput,
+    })
+    const saved = await executePreviewCommand<UncommittedSnapshot>('get_uncommitted_selection', { reportDate, repositoryId: 1 })
+    expect(saved.testStatus).toBe('pending')
+    input.uncommitted = [selectionInput(saved)]
+    const withSnippet = await executePreviewCommand<{ prompt: string }>('preview_daily_generation', { input })
+    expect(withSnippet.prompt).toContain('const progress')
+    expect(withSnippet.prompt).not.toContain('taskStatus')
+    expect(withSnippet.prompt).not.toContain('虚构的大文件片段。')
+    await expect(executePreviewCommand('get_uncommitted_snippet', { fileId: 203 })).rejects.toMatchObject({ code: 'sensitive_content' })
+    await expect(executePreviewCommand('get_uncommitted_snippet', { fileId: 205 })).rejects.toMatchObject({ code: 'snippet_too_large' })
   })
 
   it('links overtime status with weekly coverage and cancellation', async () => {

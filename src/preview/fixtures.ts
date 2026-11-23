@@ -12,6 +12,8 @@ import type {
   WorkdaySettings,
 } from '../types/settings'
 import type { WeeklyReport } from '../types/weekly'
+import { DEFAULT_UNCOMMITTED_POLICY } from '../types/uncommitted'
+import type { UncommittedPolicy, UncommittedSnapshot } from '../types/uncommitted'
 
 import type { PreviewScenario } from './mode'
 
@@ -23,6 +25,9 @@ export interface PreviewState {
   dailyReports: DailyReport[]
   weeklyReports: WeeklyReport[]
   dailyCommitLinks: Record<string, number[]>
+  dailyUncommittedLinks: Record<string, number[]>
+  uncommittedSnapshots: UncommittedSnapshot[]
+  uncommittedPolicy: UncommittedPolicy
   weeklySelected: Record<string, string[]>
   versions: ReportVersion[]
   gitStatus: GitStatus
@@ -132,6 +137,30 @@ function createCommits(today: string, yesterday: string): CommitSnapshot[] {
   ]
 }
 
+function createUncommittedSnapshot(reportDate: string): UncommittedSnapshot {
+  const base = {
+    reportDate,
+    repositoryId: 1,
+    repositoryAlias: 'DevBrief',
+    repositoryPath: 'D:/Preview/DevBrief',
+    scannedAt: timestamp,
+    testStatus: 'untested' as const,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  }
+  return {
+    ...base,
+    id: 31,
+    files: [
+      { id: 201, path: 'src/report/progress.ts', changeKind: 'modified', stagedStatus: 'unstaged', addedLines: 6, deletedLines: 2, isBinary: false, isSensitive: false, selected: true, includeInPrompt: false, snippet: null, snippetHash: null, contentHash: 'preview-source-201' },
+      { id: 202, path: 'src/domain/new-task.ts', changeKind: 'untracked', stagedStatus: 'untracked', addedLines: 18, deletedLines: 0, isBinary: false, isSensitive: false, selected: true, includeInPrompt: false, snippet: null, snippetHash: null, contentHash: 'preview-source-202' },
+      { id: 203, path: '.env', changeKind: 'untracked', stagedStatus: 'untracked', addedLines: 1, deletedLines: 0, isBinary: false, isSensitive: true, selected: false, includeInPrompt: false, snippet: null, snippetHash: null, contentHash: 'preview-source-203' },
+      { id: 204, path: 'assets/report-icon.png', changeKind: 'added', stagedStatus: 'staged', addedLines: 0, deletedLines: 0, isBinary: true, isSensitive: false, selected: false, includeInPrompt: false, snippet: null, snippetHash: null, contentHash: 'preview-source-204' },
+      { id: 205, path: 'large-example.txt', changeKind: 'modified', stagedStatus: 'mixed', addedLines: 320, deletedLines: 1, isBinary: false, isSensitive: false, selected: true, includeInPrompt: false, snippet: 'x'.repeat(13 * 1024), snippetHash: 'preview-snippet-205', contentHash: 'preview-source-205' },
+    ],
+  }
+}
+
 function baseState(scenario: PreviewScenario): PreviewState {
   const today = toLocalDateKey(new Date())
   const yesterday = addDays(today, -1)
@@ -150,6 +179,9 @@ function baseState(scenario: PreviewScenario): PreviewState {
     dailyReports: [daily(1, today, 'draft', content), daily(2, yesterday, 'archived', '完成历史页面、数据备份与恢复验证。')],
     weeklyReports: [weekly(1, 'company', weekStart), weekly(2, 'school', weekStart)],
     dailyCommitLinks: { [today]: [101], [yesterday]: [103] },
+    dailyUncommittedLinks: { [today]: [201, 202, 205] },
+    uncommittedSnapshots: [createUncommittedSnapshot(today)],
+    uncommittedPolicy: { ...DEFAULT_UNCOMMITTED_POLICY },
     weeklySelected: { [`company:${weekStart}`]: [yesterday], [`school:${weekStart}`]: [yesterday] },
     versions: [{ id: 1, reportType: 'daily', reportId: 1, content: '这是重新生成前保留的旧版日报。', modelRawOutput: '旧版输出', createdAt: timestamp }],
     gitStatus: { available: true, path: 'git', version: 'git version 2.56.1（预览）', includeMerges: false, timeoutSeconds: 20 },
@@ -179,6 +211,8 @@ export function createPreviewState(scenario: PreviewScenario): PreviewState {
     state.dailyReports = []
     state.weeklyReports = []
     state.dailyCommitLinks = {}
+    state.dailyUncommittedLinks = {}
+    state.uncommittedSnapshots = []
     state.weeklySelected = {}
     state.versions = []
     state.reminderLogs = []

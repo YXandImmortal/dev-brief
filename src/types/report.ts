@@ -1,5 +1,6 @@
 import type { CommitSnapshot } from './git'
 import type { OperationResult } from './settings'
+import type { UncommittedSelectionInput } from './uncommitted'
 
 export type ReportStatus = 'draft' | 'archived'
 export type ReportKind = 'daily' | 'company' | 'school'
@@ -25,12 +26,14 @@ export interface SaveDailyReportInput {
   manualInput: string
   content: string
   commitIds?: number[]
+  uncommitted?: UncommittedSelectionInput[]
 }
 
 export interface GenerateDailyInput {
   reportDate: string
   manualInput: string
   commitIds: number[]
+  uncommitted?: UncommittedSelectionInput[]
   allowOverwrite: boolean
 }
 

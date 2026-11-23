@@ -252,7 +252,7 @@ fn parse_log(output: &str) -> Result<Vec<ParsedCommit>, String> {
     Ok(commits)
 }
 
-fn executable(settings: &GitSettingsInput) -> String {
+pub(crate) fn executable(settings: &GitSettingsInput) -> String {
     let path = settings.git_path.trim();
     if path.is_empty() {
         "git".to_owned()
@@ -261,11 +261,22 @@ fn executable(settings: &GitSettingsInput) -> String {
     }
 }
 
-fn run_git(
+pub(crate) fn run_git(
     executable: &str,
     args: &[String],
     cwd: Option<&Path>,
     timeout_seconds: u64,
+) -> Result<String, String> {
+    run_git_bounded(executable, args, cwd, timeout_seconds, usize::MAX, &[0])
+}
+
+pub(crate) fn run_git_bounded(
+    executable: &str,
+    args: &[String],
+    cwd: Option<&Path>,
+    timeout_seconds: u64,
+    max_output_bytes: usize,
+    allowed_codes: &[i32],
 ) -> Result<String, String> {
     let mut command = Command::new(executable);
     command
@@ -291,7 +302,7 @@ fn run_git(
     })?;
     let stdout = child.stdout.take().ok_or("无法读取 Git 标准输出。")?;
     let stderr = child.stderr.take().ok_or("无法读取 Git 错误输出。")?;
-    let stdout_reader = thread::spawn(move || read_stream(stdout));
+    let stdout_reader = thread::spawn(move || read_stream_bounded(stdout, max_output_bytes));
     let stderr_reader = thread::spawn(move || read_stream(stderr));
 
     if child
@@ -310,15 +321,18 @@ fn run_git(
     let status = child
         .wait()
         .map_err(|error| format!("读取 Git 状态失败：{error}"))?;
-    let stdout = stdout_reader
+    let (stdout, output_overflowed) = stdout_reader
         .join()
         .map_err(|_| "读取 Git 输出失败。")?
         .map_err(|error| format!("读取 Git 输出失败：{error}"))?;
+    if output_overflowed {
+        return Err("代码片段超过大小限制，请缩小选择范围。".to_owned());
+    }
     let stderr = stderr_reader
         .join()
         .map_err(|_| "读取 Git 错误信息失败。")?
         .map_err(|error| format!("读取 Git 错误信息失败：{error}"))?;
-    if !status.success() {
+    if !allowed_codes.contains(&status.code().unwrap_or(-1)) {
         let detail = String::from_utf8_lossy(&stderr);
         return Err(format!(
             "Git 命令执行失败：{}",
@@ -329,13 +343,29 @@ fn run_git(
             }
         ));
     }
-    Ok(String::from_utf8_lossy(&stdout).to_string())
+    String::from_utf8(stdout)
+        .map_err(|_| "Git 返回了非 UTF-8 内容，已停止读取以保证代码与路径安全。".to_owned())
 }
 
 fn read_stream(mut stream: impl Read) -> std::io::Result<Vec<u8>> {
     let mut buffer = Vec::new();
     stream.read_to_end(&mut buffer)?;
     Ok(buffer)
+}
+
+fn read_stream_bounded(
+    stream: impl Read,
+    max_output_bytes: usize,
+) -> std::io::Result<(Vec<u8>, bool)> {
+    if max_output_bytes == usize::MAX {
+        return Ok((read_stream(stream)?, false));
+    }
+    let mut buffer = Vec::new();
+    stream
+        .take((max_output_bytes as u64) + 1)
+        .read_to_end(&mut buffer)?;
+    let overflowed = buffer.len() > max_output_bytes;
+    Ok((buffer, overflowed))
 }
 
 #[derive(Debug)]

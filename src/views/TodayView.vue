@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import AppModal from '../components/AppModal.vue'
 import CommitPicker from '../components/CommitPicker.vue'
+import UncommittedPicker from '../components/UncommittedPicker.vue'
 import { formatDateTime, toLocalDateKey } from '../domain/date'
+import { dailyUncommittedSelections, hasSelectedUncommitted, snippetTotals } from '../domain/uncommitted'
 import { hasArchivableContent } from '../domain/report'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import { scanGitCommits } from '../services/gitService'
@@ -18,7 +20,11 @@ import {
 import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
 import type { WorkdayStatus } from '../types/settings'
 import { deleteWorkdayOverride, getWorkdayStatus, upsertWorkdayOverride } from '../services/workdayService'
+import { listRepositories } from '../services/settingsService'
+import { getUncommittedPolicy, getUncommittedSelection, scanUncommittedChanges } from '../services/uncommittedService'
 import type { DailyReport, GenerateDailyInput, GenerationPreview } from '../types/report'
+import { DEFAULT_UNCOMMITTED_POLICY } from '../types/uncommitted'
+import type { UncommittedRepositoryResult } from '../types/uncommitted'
 
 const route = useRoute()
 const previewMode = isStylePreview()
@@ -36,6 +42,11 @@ const content = ref('')
 const commits = ref<CommitSnapshot[]>([])
 const repositories = ref<RepositoryScanResult[]>([])
 const selectedCommitIds = ref<number[]>([])
+const factTab = ref<'commits' | 'uncommitted'>('commits')
+const uncommittedRepositories = ref<UncommittedRepositoryResult[]>([])
+const uncommittedPolicy = ref({ ...DEFAULT_UNCOMMITTED_POLICY })
+const uncommittedScanning = ref(false)
+const uncommittedSelectionBusy = ref(false)
 const loadState = ref<LoadState>('loading')
 const saveState = ref<SaveState>('idle')
 const isDirty = ref(false)
@@ -63,7 +74,8 @@ const reportDateText = computed(() =>
   }).format(new Date(`${reportDate.value}T00:00:00`)),
 )
 const updatedAtText = computed(() => (report.value ? formatDateTime(report.value.updatedAt) : '—'))
-const busy = computed(() => isGenerating.value || isArchiving.value)
+const busy = computed(() => isGenerating.value || isArchiving.value || uncommittedSelectionBusy.value)
+const uncommittedSnippetTotals = computed(() => snippetTotals(uncommittedRepositories.value))
 const canSave = computed(
   () => loadState.value === 'ready' && isDirty.value && !isSaving.value && !busy.value,
 )
@@ -110,11 +122,22 @@ async function loadReport() {
   successMessage.value = ''
   workdayStatus.value = null
   try {
-    const [daily, dailyCommits, status] = await Promise.all([
+    const [daily, dailyCommits, status, repositoryData, policy] = await Promise.all([
       getDailyReport(reportDate.value),
       listDailyCommits(reportDate.value),
       getWorkdayStatus(reportDate.value),
+      listRepositories(),
+      getUncommittedPolicy(),
     ])
+    uncommittedRepositories.value = await Promise.all(
+      repositoryData.filter((repository) => repository.enabled).map(async (repository) => ({
+        repositoryId: repository.id,
+        repositoryAlias: repository.alias,
+        snapshot: await getUncommittedSelection(reportDate.value, repository.id),
+        error: null,
+      })),
+    )
+    uncommittedPolicy.value = policy
     workdayStatus.value = status
     applyReport(daily)
     commits.value = dailyCommits
@@ -156,6 +179,7 @@ async function persistDraft() {
     manualInput: manualInput.value,
     content: content.value,
     commitIds: selectedCommitIds.value,
+    uncommitted: dailyUncommittedSelections(uncommittedRepositories.value),
   }
   let succeeded = false
   try {
@@ -196,11 +220,35 @@ async function scan() {
   }
 }
 
+async function scanUncommitted() {
+  uncommittedScanning.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    const result = await scanUncommittedChanges(reportDate.value)
+    uncommittedRepositories.value = result.repositories
+    successMessage.value = `扫描完成，共找到 ${result.totalFiles} 个未提交文件；代码片段仍默认为不发送。`
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    uncommittedScanning.value = false
+  }
+}
+
+function markUncommittedSaved() {
+  if (!acceptsEdits) return
+  editRevision += 1
+  isDirty.value = true
+  saveState.value = 'idle'
+  scheduleSave()
+}
+
 function generationInput(allowOverwrite: boolean): GenerateDailyInput {
   return {
     reportDate: reportDate.value,
     manualInput: manualInput.value,
     commitIds: selectedCommitIds.value,
+    uncommitted: dailyUncommittedSelections(uncommittedRepositories.value),
     allowOverwrite,
   }
 }
@@ -208,6 +256,11 @@ function generationInput(allowOverwrite: boolean): GenerateDailyInput {
 async function openPreview() {
   loadingPreview.value = true
   errorMessage.value = ''
+  if (isDirty.value) await persistDraft()
+  if (isDirty.value) {
+    loadingPreview.value = false
+    return
+  }
   try {
     preview.value = await previewDailyGeneration(generationInput(false))
     previewOpen.value = true
@@ -308,6 +361,9 @@ watch(
 )
 
 onBeforeRouteLeave(async () => {
+  if (uncommittedSelectionBusy.value && !window.confirm('未提交修改的选择仍在保存，确定离开当前日报吗？')) {
+    return false
+  }
   clearSaveTimer()
   if (isDirty.value) await persistDraft()
   if (isDirty.value) {
@@ -333,7 +389,7 @@ onBeforeUnmount(clearSaveTimer)
           今日工作台
         </p>
         <h2>{{ reportDateText }}</h2>
-        <p>提交只是事实来源之一，会议、联调、学习和未提交工作请手工补充。</p>
+        <p>提交和未提交修改都是事实来源；会议、联调、学习和其他工作可手工补充。</p>
       </div>
       <div class="header-actions">
         <input
@@ -423,9 +479,9 @@ onBeforeUnmount(clearSaveTimer)
         class="workflow-steps"
         aria-label="日报处理流程"
       >
-        <li :class="{ complete: selectedCommitIds.length > 0 || manualInput.trim() }">
+        <li :class="{ complete: selectedCommitIds.length > 0 || hasSelectedUncommitted(uncommittedRepositories) || manualInput.trim() }">
           <span>1</span>
-          <div><strong>采集事实</strong><small>提交与手工补充</small></div>
+          <div><strong>采集事实</strong><small>提交、未提交修改与手工补充</small></div>
         </li>
         <li :class="{ complete: content.trim() }">
           <span>2</span>
@@ -453,24 +509,76 @@ onBeforeUnmount(clearSaveTimer)
 
       <section class="today-work-grid">
         <div class="facts-column">
+          <div
+            class="tab-list fact-tabs"
+            role="tablist"
+            aria-label="日报事实来源"
+          >
+            <button
+              id="commits-tab"
+              class="tab-button"
+              :class="{ active: factTab === 'commits' }"
+              type="button"
+              role="tab"
+              :aria-selected="factTab === 'commits'"
+              aria-controls="commits-panel"
+              @click="factTab = 'commits'"
+            >
+              提交记录
+            </button>
+            <button
+              id="uncommitted-tab"
+              class="tab-button"
+              :class="{ active: factTab === 'uncommitted' }"
+              type="button"
+              role="tab"
+              :aria-selected="factTab === 'uncommitted'"
+              aria-controls="uncommitted-panel"
+              @click="factTab = 'uncommitted'"
+            >
+              未提交修改
+            </button>
+          </div>
           <div class="scan-toolbar">
-            <p>只读扫描，不修改仓库、分支、索引或提交历史。</p>
+            <p>{{ factTab === 'commits' ? '只读扫描本地分支，不修改仓库、索引或提交历史。' : '读取当前工作区快照；未跟踪文件单独处理，不上传完整 diff。' }}</p>
             <button
               class="secondary-button"
               type="button"
-              :disabled="scanning || busy"
-              @click="scan"
+              :disabled="scanning || uncommittedScanning || busy"
+              @click="factTab === 'commits' ? scan() : scanUncommitted()"
             >
-              {{ scanning ? '正在扫描…' : '扫描当天提交' }}
+              {{ factTab === 'commits' ? (scanning ? '正在扫描…' : '扫描当天提交') : (uncommittedScanning ? '正在扫描…' : '扫描未提交修改') }}
             </button>
           </div>
-          <CommitPicker
-            v-model="selectedCommitIds"
-            :commits="commits"
-            :repositories="repositories"
-            :scanning="scanning"
-            :disabled="busy"
-          />
+          <div
+            v-if="factTab === 'commits'"
+            id="commits-panel"
+            role="tabpanel"
+            aria-labelledby="commits-tab"
+          >
+            <CommitPicker
+              v-model="selectedCommitIds"
+              :commits="commits"
+              :repositories="repositories"
+              :scanning="scanning"
+              :disabled="busy"
+            />
+          </div>
+          <div
+            v-else
+            id="uncommitted-panel"
+            role="tabpanel"
+            aria-labelledby="uncommitted-tab"
+          >
+            <UncommittedPicker
+              v-model="uncommittedRepositories"
+              :items="uncommittedRepositories"
+              :policy="uncommittedPolicy"
+              :disabled="busy || uncommittedScanning"
+              @busy="uncommittedSelectionBusy = $event"
+              @saved="markUncommittedSaved"
+            />
+          </div>
         </div>
 
         <div class="draft-column">
@@ -490,11 +598,11 @@ onBeforeUnmount(clearSaveTimer)
               />
             </div>
             <div class="generation-bar">
-              <p>检查提示词和材料后再生成，不包含源代码或 diff。</p>
+              <p>{{ uncommittedSnippetTotals.files ? `将发送 ${uncommittedSnippetTotals.files} 个已选代码片段，请在完整提示词中核对。` : '不发送代码片段；仅使用已选提交、未提交文件元数据和手工描述。' }}</p>
               <button
                 class="primary-button"
                 type="button"
-                :disabled="loadingPreview || busy || isSaving"
+                :disabled="loadingPreview || busy || isSaving || scanning || uncommittedScanning"
                 @click="openPreview"
               >
                 {{ loadingPreview ? '正在组装…' : '预览并生成日报' }}
@@ -573,7 +681,7 @@ onBeforeUnmount(clearSaveTimer)
           <pre class="prompt-preview">{{ preview.materials }}</pre>
         </details>
         <p class="field-help">
-          确认生成后，网络成功才会保存新草稿；失败不会改变当前内容。
+          请检查完整提示词中的实际代码片段。确认生成后，网络成功才会保存新草稿；失败不会改变当前内容或选择。
         </p>
       </template>
       <template #actions>

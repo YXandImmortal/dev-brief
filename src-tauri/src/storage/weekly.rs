@@ -444,6 +444,7 @@ mod tests {
                 manual_input: "手工事实".to_owned(),
                 content: format!("{date} 的工作"),
                 commit_ids: vec![],
+                uncommitted: vec![],
             })
             .unwrap();
         if archived {

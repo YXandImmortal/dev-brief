@@ -7,12 +7,15 @@ use crate::models::{
     GenerationPreview, GitSettingsInput, GitStatus, ModelSettings, ModelSettingsInput,
     OperationResult, PromptTemplate, PromptTemplateInput, ReminderLog, ReminderRule,
     ReminderRuleInput, ReportVersion, Repository, RepositoryInput, SaveWeeklyReportInput,
-    ScanResult, WeeklyCoverageDay, WeeklyGenerationPreview, WeeklyReport, WorkdayOverride,
-    WorkdayOverrideInput, WorkdaySettings, WorkdayStatus,
+    ScanResult, UncommittedFile, UncommittedPolicy, UncommittedScanResult,
+    UncommittedSelectionInput, UncommittedSnapshot, UncommittedSnippet, WeeklyCoverageDay,
+    WeeklyGenerationPreview, WeeklyReport, WorkdayOverride, WorkdayOverrideInput, WorkdaySettings,
+    WorkdayStatus,
 };
 use crate::reminder_service;
 use crate::storage::{DailyReport, SaveDailyReportInput, Storage};
 use crate::system_service;
+use crate::uncommitted_service;
 use crate::weekly_ai_service;
 use crate::workday_service;
 use chrono::{Local, Utc};
@@ -64,6 +67,15 @@ pub fn list_daily_commits(
 ) -> Result<Vec<CommitSnapshot>, CommandError> {
     let report = storage.get_or_create(&report_date)?;
     storage.daily_commits(report.id)
+}
+
+#[tauri::command]
+pub fn list_daily_uncommitted_files(
+    report_date: String,
+    storage: State<'_, Storage>,
+) -> Result<Vec<UncommittedFile>, CommandError> {
+    let report = storage.get_or_create(&report_date)?;
+    storage.daily_uncommitted_files(report.id)
 }
 
 #[tauri::command]
@@ -296,6 +308,56 @@ pub fn save_prompt_template(
     storage: State<'_, Storage>,
 ) -> Result<PromptTemplate, CommandError> {
     storage.save_prompt_template(input)
+}
+
+#[tauri::command(async)]
+pub fn scan_uncommitted_changes(
+    report_date: String,
+    repository_id: Option<i64>,
+    storage: State<'_, Storage>,
+) -> Result<UncommittedScanResult, CommandError> {
+    uncommitted_service::scan_uncommitted_changes(&storage, &report_date, repository_id)
+}
+
+#[tauri::command]
+pub fn get_uncommitted_selection(
+    report_date: String,
+    repository_id: i64,
+    storage: State<'_, Storage>,
+) -> Result<Option<UncommittedSnapshot>, CommandError> {
+    storage.get_uncommitted_snapshot(repository_id, &report_date)
+}
+
+#[tauri::command]
+pub fn save_uncommitted_selection(
+    input: UncommittedSelectionInput,
+    storage: State<'_, Storage>,
+) -> Result<UncommittedSnapshot, CommandError> {
+    storage.save_uncommitted_selection(input)
+}
+
+#[tauri::command(async)]
+pub fn get_uncommitted_snippet(
+    file_id: i64,
+    storage: State<'_, Storage>,
+) -> Result<UncommittedSnippet, CommandError> {
+    uncommitted_service::get_uncommitted_snippet(&storage, file_id)
+}
+
+#[tauri::command]
+pub fn get_uncommitted_policy(
+    storage: State<'_, Storage>,
+) -> Result<UncommittedPolicy, CommandError> {
+    storage.uncommitted_policy()
+}
+
+#[tauri::command]
+pub fn save_uncommitted_policy(
+    input: UncommittedPolicy,
+    storage: State<'_, Storage>,
+) -> Result<UncommittedPolicy, CommandError> {
+    storage.save_uncommitted_policy(input)?;
+    storage.uncommitted_policy()
 }
 
 #[tauri::command]

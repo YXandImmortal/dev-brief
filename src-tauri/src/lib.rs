@@ -8,6 +8,7 @@ mod models;
 mod reminder_service;
 mod storage;
 mod system_service;
+mod uncommitted_service;
 mod weekly_ai_service;
 mod windowing;
 mod workday_service;
@@ -67,6 +68,7 @@ pub fn run() {
             commands::get_daily_report,
             commands::list_daily_reports,
             commands::list_daily_commits,
+            commands::list_daily_uncommitted_files,
             commands::list_report_versions,
             commands::preview_daily_generation,
             commands::generate_daily_report,
@@ -96,6 +98,12 @@ pub fn run() {
             commands::delete_api_key,
             commands::list_prompt_templates,
             commands::save_prompt_template,
+            commands::scan_uncommitted_changes,
+            commands::get_uncommitted_selection,
+            commands::save_uncommitted_selection,
+            commands::get_uncommitted_snippet,
+            commands::get_uncommitted_policy,
+            commands::save_uncommitted_policy,
             commands::get_workday_settings,
             commands::save_workday_weekdays,
             commands::upsert_workday_override,

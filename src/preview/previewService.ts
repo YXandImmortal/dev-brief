@@ -1,4 +1,6 @@
 import { addDays, parseLocalDate, toLocalDateKey } from '../domain/date'
+import { TEST_STATUS_LABELS, validateUncommittedSelection } from '../domain/uncommitted'
+import type { UncommittedPolicy, UncommittedRepositoryResult, UncommittedSelectionInput } from '../types/uncommitted'
 import type { CommandError, DailyReport, GenerateDailyInput, GenerationPreview, SaveDailyReportInput } from '../types/report'
 import type {
   AuthorIdentityInput,
@@ -128,6 +130,38 @@ function weeklyCoverage(weekStart: string, selectedDates?: string[]): WeeklyCove
   })
 }
 
+function uncommittedResults(reportDate: string): UncommittedRepositoryResult[] {
+  return state.repositories.filter((repository) => repository.enabled).map((repository) => ({
+    repositoryId: repository.id,
+    repositoryAlias: repository.alias,
+    snapshot: state.uncommittedSnapshots.find((snapshot) => snapshot.reportDate === reportDate && snapshot.repositoryId === repository.id) || null,
+    error: null,
+  }))
+}
+
+function selectedUncommitted(input: Pick<GenerateDailyInput, 'reportDate' | 'uncommitted'>) {
+  return (input.uncommitted || []).map((selection) => {
+    const snapshot = state.uncommittedSnapshots.find((item) => item.reportDate === input.reportDate && item.repositoryId === selection.repositoryId)
+    if (!snapshot || snapshot.testStatus !== selection.testStatus) fail('invalid_input', '未提交修改或测试状态尚未保存，请先保存选择。')
+    const error = validateUncommittedSelection(snapshot, uncommittedResults(input.reportDate), state.uncommittedPolicy)
+    if (error) fail('invalid_input', error)
+    const fileIds = snapshot.files.filter((file) => file.selected).map((file) => file.id)
+    const snippetIds = snapshot.files.filter((file) => file.includeInPrompt).map((file) => file.id)
+    if (JSON.stringify(fileIds) !== JSON.stringify(selection.fileIds) || JSON.stringify(snippetIds) !== JSON.stringify(selection.snippetFileIds)) {
+      fail('invalid_input', '未提交文件选择已变化，请先保存选择。')
+    }
+    return {
+      repository: snapshot.repositoryAlias,
+      workInProgress: true,
+      testStatus: snapshot.testStatus,
+      files: snapshot.files.filter((file) => file.selected).map((file) => ({
+        ...clone(file),
+        snippet: file.includeInPrompt ? file.snippet : null,
+      })),
+    }
+  }).filter((repository) => repository.files.length)
+}
+
 function saveDaily(input: SaveDailyReportInput): DailyReport {
   const report = daily(input.reportDate)
   Object.assign(report, {
@@ -136,6 +170,8 @@ function saveDaily(input: SaveDailyReportInput): DailyReport {
     updatedAt: new Date().toISOString(),
   })
   state.dailyCommitLinks[input.reportDate] = [...(input.commitIds || [])]
+  state.dailyUncommittedLinks[input.reportDate] = selectedUncommitted(input)
+    .flatMap((repository) => repository.files.map((file) => file.id))
   state.weeklyReports.forEach((weeklyReport) => {
     const dates = state.weeklySelected[`${weeklyReport.kind}:${weeklyReport.weekStart}`] || []
     if (dates.includes(input.reportDate)) weeklyReport.stale = true
@@ -164,8 +200,12 @@ function dailyPreview(input: GenerateDailyInput): GenerationPreview {
     ? commits.map((commit) => `${commit.repositoryAlias} / ${commit.shortHash}\n${commit.body}`).join('\n\n')
     : '（未选择 Git 提交）'
   const workday = workdayStatus(input.reportDate)
-  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, workdayStatus: workday, preview: true }, null, 2)
-  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。\n\n${commitText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}\n\n日历状态：${workday.label}${workday.reason ? `（${workday.reason}）` : ''}`
+  const uncommitted = selectedUncommitted(input)
+  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, uncommittedChanges: uncommitted, workdayStatus: workday, preview: true }, null, 2)
+  const uncommittedText = uncommitted.length
+    ? uncommitted.map((repository) => `仓库：${repository.repository}\n测试状态：${TEST_STATUS_LABELS[repository.testStatus]}（用户标记，工具未执行测试）\n${repository.files.map((file) => `文件：${file.path}\n变更：${file.changeKind} / ${file.stagedStatus}，+${file.addedLines} −${file.deletedLines}${file.snippet ? `\n用户主动选择的 diff 片段：\n${file.snippet}` : ''}`).join('\n\n')}`).join('\n\n')
+    : '（未选择未提交修改）'
+  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。未提交修改仅表示进行中的工作或待验证工作，不得推断完成度或测试结论。\n\n${commitText}\n\n未提交修改：\n${uncommittedText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}\n\n日历状态：${workday.label}${workday.reason ? `（${workday.reason}）` : ''}`
   return { prompt, materials, model: state.model.model, templateId: template.id, templateVersion: template.version }
 }
 
@@ -237,6 +277,8 @@ export async function executePreviewCommand<T>(name: string, args?: Record<strin
         updatedAt: new Date().toISOString(),
       })
       state.dailyCommitLinks[inputValue.reportDate] = [...inputValue.commitIds]
+      state.dailyUncommittedLinks[inputValue.reportDate] = selectedUncommitted(inputValue)
+        .flatMap((repository) => repository.files.map((file) => file.id))
       return clone(previous) as T
     }
     case 'get_weekly_report':
@@ -319,6 +361,65 @@ export async function executePreviewCommand<T>(name: string, args?: Record<strin
         })),
         totalCount: state.commits.filter((commit) => commit.reportDate === reportDate).length,
       } as T
+    }
+    case 'list_daily_uncommitted_files': {
+      const ids = state.dailyUncommittedLinks[args?.reportDate as string] || []
+      return clone(state.uncommittedSnapshots.flatMap((snapshot) => snapshot.files).filter((file) => ids.includes(file.id))) as T
+    }
+    case 'scan_uncommitted_changes': {
+      const reportDate = args?.reportDate as string
+      const repositories = uncommittedResults(reportDate)
+      if (state.scenario === 'error' && repositories[0]) {
+        repositories[0].snapshot = null
+        repositories[0].error = '预览场景：模拟仓库不可访问，其他仓库结果不受影响。'
+      }
+      return {
+        reportDate,
+        scannedAt: new Date().toISOString(),
+        repositories,
+        totalFiles: repositories.reduce((count, repository) => count + (repository.snapshot?.files.length || 0), 0),
+      } as T
+    }
+    case 'get_uncommitted_selection':
+      return clone(state.uncommittedSnapshots.find((snapshot) => snapshot.reportDate === args?.reportDate && snapshot.repositoryId === args?.repositoryId) || null) as T
+    case 'save_uncommitted_selection': {
+      const value = input<UncommittedSelectionInput>(args)
+      const index = state.uncommittedSnapshots.findIndex((snapshot) => snapshot.reportDate === value.reportDate && snapshot.repositoryId === value.repositoryId)
+      if (index < 0) return fail('invalid_input', '未提交修改快照不存在，请先扫描。')
+      const snapshot = clone(state.uncommittedSnapshots[index])
+      snapshot.files.forEach((file) => {
+        file.selected = value.fileIds.includes(file.id)
+        file.includeInPrompt = file.selected && value.snippetFileIds.includes(file.id)
+      })
+      snapshot.testStatus = value.testStatus
+      const error = validateUncommittedSelection(snapshot, uncommittedResults(value.reportDate), state.uncommittedPolicy)
+      if (error) return fail('invalid_input', error)
+      state.uncommittedSnapshots[index] = snapshot
+      return clone(snapshot) as T
+    }
+    case 'get_uncommitted_snippet': {
+      const file = state.uncommittedSnapshots.flatMap((snapshot) => snapshot.files).find((candidate) => candidate.id === args?.fileId)
+      if (!file) return fail('not_found', '未找到要读取的未提交文件。')
+      if (file.isSensitive) return fail('sensitive_content', '敏感文件不能发送代码片段。')
+      if (file.isBinary || file.changeKind === 'conflicted') return fail('invalid_input', '二进制或冲突异常文件不能发送代码片段。')
+      const snippet = file.snippet || (file.changeKind === 'untracked'
+        ? '@@ -0,0 +1,2 @@\n+export const taskStatus = \'pending\';'
+        : '@@ -1,2 +1,3 @@\n const draft = true;\n+const progress = \'pending\';')
+      const sizeBytes = new TextEncoder().encode(snippet).byteLength
+      if (sizeBytes > state.uncommittedPolicy.maxFileKib * 1024) return fail('snippet_too_large', `代码片段超过 ${state.uncommittedPolicy.maxFileKib} KiB，请缩小范围。`)
+      file.snippet = snippet
+      file.snippetHash = `preview-snippet-${file.id}`
+      return clone({ fileId: file.id, path: file.path, snippet, snippetHash: file.snippetHash, sizeBytes }) as T
+    }
+    case 'get_uncommitted_policy':
+      return clone(state.uncommittedPolicy) as T
+    case 'save_uncommitted_policy': {
+      const value = input<UncommittedPolicy>(args)
+      if (value.maxFiles < 1 || value.maxFiles > 10 || value.maxFileKib < 1 || value.maxFileKib > 1024 || value.maxTotalKib < 1 || value.maxTotalKib > 2048) {
+        return fail('invalid_input', '代码片段限制超出可配置范围。')
+      }
+      state.uncommittedPolicy = clone(value)
+      return clone(state.uncommittedPolicy) as T
     }
     case 'get_model_settings':
       return clone(state.model) as T
