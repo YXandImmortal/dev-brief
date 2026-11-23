@@ -7,16 +7,7 @@ import { isStylePreview } from './services/command'
 import { getPreviewScenario, setPreviewScenario, type PreviewScenario } from './preview/mode'
 import brandMarkUrl from './assets/sidebar/brand-mark.svg'
 
-const iconUrls: Record<string, string> = {
-  today: new URL('./assets/sidebar/menu/today.svg', import.meta.url).href,
-  dailyHistory: new URL('./assets/sidebar/menu/daily-history.svg', import.meta.url).href,
-  weekly: new URL('./assets/sidebar/menu/weekly.svg', import.meta.url).href,
-  repositories: new URL('./assets/sidebar/menu/repositories.svg', import.meta.url).href,
-  model: new URL('./assets/sidebar/menu/model.svg', import.meta.url).href,
-  workdays: new URL('./assets/sidebar/menu/workdays.svg', import.meta.url).href,
-  reminders: new URL('./assets/sidebar/menu/reminders.svg', import.meta.url).href,
-  data: new URL('./assets/sidebar/menu/data.svg', import.meta.url).href,
-}
+import SidebarIcon from './components/SidebarIcon.vue'
 
 const router = useRouter()
 const preview = isStylePreview()
@@ -84,10 +75,7 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
           <span
             class="nav-icon"
             aria-hidden="true"
-          ><img
-            :src="iconUrls[item.icon]"
-            alt=""
-          ></span>{{ item.label }}
+          ><SidebarIcon :name="item.icon" /></span>{{ item.label }}
         </RouterLink>
       </nav>
       <div class="sidebar-footer">
