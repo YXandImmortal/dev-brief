@@ -104,6 +104,7 @@ pub struct ModelSettings {
     pub base_url: String,
     pub model: String,
     pub timeout_seconds: u64,
+    pub max_tokens: u64,
     pub has_api_key: bool,
 }
 
@@ -113,6 +114,7 @@ pub struct ModelSettingsInput {
     pub base_url: String,
     pub model: String,
     pub timeout_seconds: u64,
+    pub max_tokens: u64,
 }
 
 #[derive(Debug, Serialize)]

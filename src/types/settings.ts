@@ -45,6 +45,7 @@ export interface ModelSettings {
   baseUrl: string
   model: string
   timeoutSeconds: number
+  maxTokens: number
   hasApiKey: boolean
 }
 
@@ -52,6 +53,7 @@ export interface ModelSettingsInput {
   baseUrl: string
   model: string
   timeoutSeconds: number
+  maxTokens: number
 }
 
 export type PromptKind = 'daily' | 'company' | 'school'

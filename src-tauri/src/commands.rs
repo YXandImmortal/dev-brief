@@ -459,12 +459,39 @@ pub fn get_database_path(app: AppHandle) -> Result<String, CommandError> {
     Ok(path.to_string_lossy().to_string())
 }
 
+#[tauri::command]
+pub fn list_diagnostic_logs(
+    limit: Option<u32>,
+    storage: State<'_, Storage>,
+) -> Result<crate::logging_service::LogOverview, CommandError> {
+    storage.recent_logs(limit.unwrap_or(50))
+}
+
+#[tauri::command]
+pub fn clear_diagnostic_logs(storage: State<'_, Storage>) -> Result<OperationResult, CommandError> {
+    storage.clear_logs()
+}
+
+#[tauri::command(async)]
+pub fn export_diagnostic_logs(
+    path: String,
+    storage: State<'_, Storage>,
+) -> Result<OperationResult, CommandError> {
+    storage.export_logs(&path)
+}
+
 #[tauri::command(async)]
 pub fn backup_database(
     path: String,
     storage: State<'_, Storage>,
 ) -> Result<OperationResult, CommandError> {
     let path = storage.backup_to(&path)?;
+    storage.log(
+        "info",
+        "database.backup.completed",
+        "数据库备份已完成",
+        serde_json::json!({"path": path}),
+    );
     Ok(OperationResult {
         success: true,
         message: "数据库备份已完成，不包含 API Key。".to_owned(),
@@ -495,6 +522,12 @@ pub fn restore_database(
             format!("{} 恢复前安全备份保存在：{}", error.message, safety_path),
         ));
     }
+    storage.log(
+        "info",
+        "database.restored",
+        "数据库恢复完成",
+        serde_json::json!({"source": path}),
+    );
     let _ = app.emit("database-restored", ());
     Ok(OperationResult {
         success: true,

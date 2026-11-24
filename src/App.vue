@@ -79,7 +79,7 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
         </RouterLink>
       </nav>
       <div class="sidebar-footer">
-        <span>本地优先 · 人工审核</span><strong>v0.1.2</strong>
+        <span>本地优先 · 人工审核</span><strong>v0.1.3</strong>
       </div>
     </aside>
     <main class="main-content">

@@ -36,3 +36,20 @@
     flex-direction: column;
   }
 }
+
+.log-actions { margin: 14px 0; }
+.log-list { max-height: 460px; overflow-y: auto; border-top: 1px solid #e4eaec; }
+.log-entry { padding: 12px 4px; border-bottom: 1px solid #edf1f2; }
+.log-entry-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.log-entry-heading strong { color: #365860; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 12px; overflow-wrap: anywhere; }
+.log-entry-heading time { flex-shrink: 0; color: #839197; font-size: 11px; }
+.log-entry p { margin: 6px 0 0; color: #546b73; font-size: 12px; line-height: 1.65; overflow-wrap: anywhere; }
+.log-entry.error p { color: #a04e4a; }
+.log-entry.warn p { color: #8a672c; }
+.log-entry details { margin-top: 8px; color: #39766b; font-size: 11px; }
+.log-entry summary { cursor: pointer; }
+.log-entry pre { max-height: 220px; margin: 8px 0 0; padding: 10px; overflow: auto; color: #405b63; font-family: "Cascadia Code", monospace; font-size: 11px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f8f9; border-radius: 6px; }
+@media (max-width: 600px) {
+  .log-entry-heading { flex-direction: column; gap: 4px; }
+  .log-entry-heading time { flex-shrink: 1; }
+}

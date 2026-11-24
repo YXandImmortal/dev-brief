@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
+import { clearDiagnosticLogs, exportDiagnosticLogs, getDiagnosticLogs } from '../services/logService'
+import type { DiagnosticLogEntry } from '../types/log'
 import { getDatabasePath } from '../services/settingsService'
 import { backupDatabase, chooseDatabaseBackup, restoreDatabase } from '../services/systemService'
 
@@ -9,6 +12,54 @@ const selectedBackup = ref('')
 const busy = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
+const logPath = ref('')
+const logs = ref<DiagnosticLogEntry[]>([])
+const logsLoading = ref(false)
+
+async function loadLogs() {
+  logsLoading.value = true
+  try {
+    const overview = await getDiagnosticLogs(50)
+    logPath.value = overview.path
+    logs.value = overview.entries
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    logsLoading.value = false
+  }
+}
+
+async function clearLogs() {
+  if (!window.confirm('确定清空本地诊断日志吗？报告、配置和 API Key 不受影响。')) return
+  busy.value = true
+  errorMessage.value = ''
+  try {
+    const result = await clearDiagnosticLogs()
+    successMessage.value = result.message
+    await loadLogs()
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+async function exportLogs() {
+  busy.value = true
+  errorMessage.value = ''
+  try {
+    const result = await exportDiagnosticLogs()
+    if (result) successMessage.value = `${result.message} 文件：${result.path}`
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    busy.value = false
+  }
+}
+
+function logDetails(entry: DiagnosticLogEntry): string {
+  return JSON.stringify(entry.details ?? {}, null, 2)
+}
 
 async function backup() {
   busy.value = true
@@ -59,6 +110,7 @@ onMounted(async () => {
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   }
+  await loadLogs()
 })
 </script>
 
@@ -88,7 +140,7 @@ onMounted(async () => {
 
     <section class="settings-card">
       <div class="card-heading">
-        <div><h3>数据位置</h3><p>数据库不放在任何用户 Git 仓库中。</p></div><span class="count-badge">v0.0.1</span>
+        <div><h3>数据位置</h3><p>数据库不放在任何用户 Git 仓库中。</p></div><span class="count-badge">本地 SQLite</span>
       </div>
       <code class="database-path">{{ databasePath || '正在读取…' }}</code>
       <div class="data-facts">
@@ -140,6 +192,76 @@ onMounted(async () => {
       </p>
       <p class="muted-text">
         恢复完成后页面会重新加载。备份和恢复过程均不会读取或导出 API Key。
+      </p>
+    </section>
+
+    <section class="settings-card diagnostics-card">
+      <div class="card-heading">
+        <div>
+          <h3>诊断日志</h3>
+          <p>记录模型状态、耗时和本地操作；不记录完整提示词、报告正文、代码片段或 API Key。</p>
+        </div>
+        <span class="count-badge">最近 {{ logs.length }} 条</span>
+      </div>
+      <code class="database-path">{{ logPath || '正在读取日志位置…' }}</code>
+      <div class="form-actions log-actions">
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="logsLoading || busy"
+          @click="loadLogs"
+        >
+          {{ logsLoading ? '正在刷新…' : '刷新日志' }}
+        </button>
+        <button
+          class="secondary-button"
+          type="button"
+          :disabled="busy || !logs.length"
+          @click="exportLogs"
+        >
+          导出最近 200 条
+        </button>
+        <button
+          class="danger-button"
+          type="button"
+          :disabled="busy || !logs.length"
+          @click="clearLogs"
+        >
+          清空日志
+        </button>
+      </div>
+      <div
+        v-if="logsLoading"
+        class="empty-text"
+      >
+        正在读取本地诊断日志…
+      </div>
+      <div
+        v-else-if="logs.length"
+        class="log-list"
+      >
+        <article
+          v-for="entry in logs"
+          :key="`${entry.timestamp}-${entry.event}`"
+          class="log-entry"
+          :class="entry.level"
+        >
+          <div class="log-entry-heading">
+            <strong>{{ entry.event }}</strong>
+            <time>{{ formatDateTime(entry.timestamp) }}</time>
+          </div>
+          <p>{{ entry.message }}</p>
+          <details v-if="entry.details">
+            <summary>诊断详情</summary>
+            <pre>{{ logDetails(entry) }}</pre>
+          </details>
+        </article>
+      </div>
+      <p
+        v-else
+        class="empty-text"
+      >
+        暂无诊断日志。发起模型连接测试或生成报告后，可在这里查看请求指标。
       </p>
     </section>
   </div>

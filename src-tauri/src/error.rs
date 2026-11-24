@@ -1,4 +1,5 @@
 use serde::Serialize;
+use serde_json::Value;
 use std::fmt::{Display, Formatter};
 
 #[derive(Debug, Serialize)]
@@ -6,6 +7,8 @@ use std::fmt::{Display, Formatter};
 pub struct CommandError {
     pub code: String,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub details: Option<Value>,
 }
 
 impl CommandError {
@@ -13,6 +16,7 @@ impl CommandError {
         Self {
             code: code.to_owned(),
             message: message.into(),
+            details: None,
         }
     }
 
@@ -33,6 +37,11 @@ impl CommandError {
 
     pub fn service(code: &str, message: impl Into<String>) -> Self {
         Self::new(code, message)
+    }
+
+    pub fn with_details(mut self, details: Value) -> Self {
+        self.details = Some(details);
+        self
     }
 }
 

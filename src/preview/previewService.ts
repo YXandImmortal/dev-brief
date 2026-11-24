@@ -484,6 +484,13 @@ export async function executePreviewCommand<T>(name: string, args?: Record<strin
       return state.autostart as T
     case 'get_database_path':
       return 'D:/Preview/DevBrief-虚构数据.db' as T
+    case 'list_diagnostic_logs':
+      return clone({ path: 'D:/Preview/logs/devbrief.jsonl', entries: state.diagnosticLogs.slice(0, (args?.limit as number | undefined) || 50) }) as T
+    case 'clear_diagnostic_logs':
+      state.diagnosticLogs = [{ timestamp: new Date().toISOString(), level: 'info', event: 'logs.cleared', message: '诊断日志已清空（虚构预览）', details: null }]
+      return result('诊断日志已清空（虚构预览）。') as T
+    case 'export_diagnostic_logs':
+      return result('样式预览：日志导出由浏览器下载能力完成。') as T
     case 'backup_database':
       return result('样式预览：数据库备份请在桌面端验证。') as T
     case 'restore_database':

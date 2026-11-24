@@ -17,7 +17,8 @@ const previewMode = isStylePreview()
 const modelForm = ref<ModelSettings>({
   baseUrl: 'https://api.deepseek.com',
   model: 'deepseek-chat',
-  timeoutSeconds: 60,
+  timeoutSeconds: 120,
+  maxTokens: 6000,
   hasApiKey: false,
 })
 const apiKey = ref('')
@@ -82,9 +83,10 @@ async function submitModelSettings() {
       baseUrl: modelForm.value.baseUrl,
       model: modelForm.value.model,
       timeoutSeconds: modelForm.value.timeoutSeconds,
+      maxTokens: modelForm.value.maxTokens,
     })
     originalModel.value = JSON.stringify(modelForm.value)
-    successMessage.value = previewMode ? '预览接口设置已更新，仅保留在内存中。' : '模型地址、名称和超时设置已保存。'
+    successMessage.value = previewMode ? '预览接口设置已更新，仅保留在内存中。' : '模型地址、名称、超时和输出上限已保存。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   } finally {
@@ -217,7 +219,7 @@ onMounted(load)
           </span>
         </div>
         <form
-          class="form-grid three-columns"
+          class="form-grid"
           @submit.prevent="submitModelSettings"
         >
           <label class="form-field">
@@ -247,6 +249,19 @@ onMounted(load)
               required
             >
           </label>
+          <label class="form-field">
+            <span>输出上限（tokens）</span>
+            <input
+              v-model.number="modelForm.maxTokens"
+              type="number"
+              min="256"
+              max="16384"
+              required
+            >
+          </label>
+          <p class="field-help full-width">
+            推理内容也计入输出上限。默认 6000 tokens；遇到 finish_reason = length 时可适当提高。长报告建议将超时设置为 120 秒。
+          </p>
           <div class="form-actions full-width">
             <button
               class="primary-button"

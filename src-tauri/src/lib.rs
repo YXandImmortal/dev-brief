@@ -4,6 +4,7 @@ mod credential_service;
 mod defaults;
 mod error;
 mod git_service;
+mod logging_service;
 mod models;
 mod reminder_service;
 mod storage;
@@ -46,6 +47,12 @@ pub fn run() {
             let storage = Storage::open(database_path)
                 .map_err(|error| Box::new(error) as Box<dyn std::error::Error>)?;
             let autostart = storage.setting_bool("autostart", false)?;
+            storage.log(
+                "info",
+                "app.started",
+                "应用已启动",
+                serde_json::json!({"version": env!("CARGO_PKG_VERSION")}),
+            );
             app.manage(storage);
             let autolaunch = app.autolaunch();
             let result = if autostart {
@@ -116,6 +123,9 @@ pub fn run() {
             commands::get_autostart_enabled,
             commands::set_autostart_enabled,
             commands::get_database_path,
+            commands::list_diagnostic_logs,
+            commands::clear_diagnostic_logs,
+            commands::export_diagnostic_logs,
             commands::backup_database,
             commands::restore_database,
         ])

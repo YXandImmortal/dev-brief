@@ -1,5 +1,6 @@
 import { addDays, mondayOfWeek, toLocalDateKey } from '../domain/date'
 import type { CommitSnapshot } from '../types/git'
+import type { DiagnosticLogEntry } from '../types/log'
 import type { DailyReport, ReportVersion } from '../types/report'
 import type {
   AuthorIdentity,
@@ -35,6 +36,7 @@ export interface PreviewState {
   prompts: PromptTemplate[]
   reminderRules: ReminderRule[]
   reminderLogs: ReminderLog[]
+  diagnosticLogs: DiagnosticLogEntry[]
   autostart: boolean
   workdaySettings: WorkdaySettings
 }
@@ -185,7 +187,7 @@ function baseState(scenario: PreviewScenario): PreviewState {
     weeklySelected: { [`company:${weekStart}`]: [yesterday], [`school:${weekStart}`]: [yesterday] },
     versions: [{ id: 1, reportType: 'daily', reportId: 1, content: '这是重新生成前保留的旧版日报。', modelRawOutput: '旧版输出', createdAt: timestamp }],
     gitStatus: { available: true, path: 'git', version: 'git version 2.56.1（预览）', includeMerges: false, timeoutSeconds: 20 },
-    model: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', timeoutSeconds: 60, hasApiKey: true },
+    model: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat', timeoutSeconds: 120, maxTokens: 6000, hasApiKey: true },
     prompts: [
       { id: 1, kind: 'daily', name: '默认公司日报', content: '仅依据 {{commits}} 和 {{manualInput}} 撰写 {{date}} 的{{reportType}}，不得虚构。', version: 1, active: true, createdAt: timestamp, updatedAt: timestamp },
       { id: 2, kind: 'company', name: '默认公司周报', content: '依据 {{dailyReports}} 撰写公司周报，下周计划采用 {{nextWeekPlan}}。', version: 1, active: true, createdAt: timestamp, updatedAt: timestamp },
@@ -197,6 +199,10 @@ function baseState(scenario: PreviewScenario): PreviewState {
       { kind: 'school', enabled: true, weekdays: [5], timeOfDay: '17:30', advanceMinutes: 30, catchUp: true, updatedAt: timestamp },
     ],
     reminderLogs: [{ id: 1, ruleKind: 'daily', targetPeriod: today, scheduledAt: timestamp, actualAt: timestamp, action: 'sent', detail: '按计划触发提醒（预览）。', createdAt: timestamp }],
+    diagnosticLogs: [
+      { timestamp, level: 'info', event: 'ai.request.completed', message: '模型请求成功（虚构预览）', details: { operation: 'connection_test', httpStatus: 200, finishReason: 'stop', elapsedMs: 2252, contentChars: 2 } },
+      { timestamp, level: 'info', event: 'app.started', message: '应用已启动（虚构预览）', details: { version: '0.1.3' } },
+    ],
     autostart: false,
     workdaySettings: { weekdays: [1, 2, 3, 4, 5], overrides: [] },
   }
@@ -216,8 +222,12 @@ export function createPreviewState(scenario: PreviewScenario): PreviewState {
     state.weeklySelected = {}
     state.versions = []
     state.reminderLogs = []
+    state.diagnosticLogs = []
     state.workdaySettings.overrides = []
     state.model.hasApiKey = false
+  }
+  if (scenario === 'error') {
+    state.diagnosticLogs.unshift({ timestamp, level: 'error', event: 'ai.request.failed', message: '模型推理已耗尽输出上限（虚构预览）', details: { operation: 'daily_report', httpStatus: 200, finishReason: 'length', contentChars: 0, completionTokens: 3000 } })
   }
   if (scenario === 'rest') {
     state.workdaySettings.weekdays = []

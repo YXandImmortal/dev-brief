@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mondayOfWeek, toLocalDateKey } from '../domain/date'
+import type { DiagnosticLogOverview } from '../types/log'
 import { selectionInput } from '../domain/uncommitted'
 import type { UncommittedSelectionInput, UncommittedSnapshot } from '../types/uncommitted'
 import type { GenerateDailyInput } from '../types/report'
@@ -59,6 +60,17 @@ describe('preview command adapter', () => {
     expect(withSnippet.prompt).not.toContain('虚构的大文件片段。')
     await expect(executePreviewCommand('get_uncommitted_snippet', { fileId: 203 })).rejects.toMatchObject({ code: 'sensitive_content' })
     await expect(executePreviewCommand('get_uncommitted_snippet', { fileId: 205 })).rejects.toMatchObject({ code: 'snippet_too_large' })
+  })
+
+  it('shows sanitized diagnostic logs and supports clearing them', async () => {
+    const overview = await executePreviewCommand<DiagnosticLogOverview>('list_diagnostic_logs', { limit: 50 })
+    expect(overview.entries.length).toBeGreaterThan(0)
+    expect(overview.entries[0].details?.finishReason).toBe('stop')
+    expect(JSON.stringify(overview)).not.toContain('sk-')
+    await executePreviewCommand('clear_diagnostic_logs')
+    const cleared = await executePreviewCommand<DiagnosticLogOverview>('list_diagnostic_logs', { limit: 50 })
+    expect(cleared.entries).toHaveLength(1)
+    expect(cleared.entries[0].event).toBe('logs.cleared')
   })
 
   it('links overtime status with weekly coverage and cancellation', async () => {

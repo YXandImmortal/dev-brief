@@ -167,6 +167,20 @@ pub fn scan_commits(storage: &Storage, report_date: &str) -> Result<ScanResult, 
         results.push(result);
     }
 
+    storage.log(
+        if results.iter().any(|result| result.error.is_some()) {
+            "warn"
+        } else {
+            "info"
+        },
+        "git.commits.scanned",
+        "Git 提交扫描完成",
+        serde_json::json!({
+            "reportDate": report_date,
+            "totalCount": total_count,
+            "failedRepositories": results.iter().filter(|result| result.error.is_some()).count(),
+        }),
+    );
     Ok(ScanResult {
         report_date: report_date.to_owned(),
         scanned_at: now(),
@@ -494,7 +508,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let repository = directory.path().join("中文 仓库");
         std::fs::create_dir(&repository).unwrap();
-        git(&repository, &["init", "-b", "main"]);
+        git(&repository, &["init"]);
+        git(&repository, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         git(&repository, &["config", "user.name", "测试用户"]);
         git(&repository, &["config", "user.email", "dev@example.com"]);
         git(&repository, &["config", "commit.gpgsign", "false"]);
@@ -555,7 +570,8 @@ mod tests {
             let path = directory.path().join(name);
             std::fs::create_dir(&path).unwrap();
             if name != "invalid" {
-                git(&path, &["init", "-b", "main"]);
+                git(&path, &["init"]);
+                git(&path, &["symbolic-ref", "HEAD", "refs/heads/main"]);
                 git(&path, &["config", "user.name", "测试用户"]);
                 git(&path, &["config", "user.email", "dev@example.com"]);
                 git(&path, &["config", "commit.gpgsign", "false"]);

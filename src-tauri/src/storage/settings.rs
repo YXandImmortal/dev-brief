@@ -252,7 +252,8 @@ impl Storage {
             model: self
                 .get_setting("model_name")?
                 .unwrap_or_else(|| "deepseek-chat".to_owned()),
-            timeout_seconds: self.setting_u64("model_timeout_seconds", 60)?,
+            timeout_seconds: self.setting_u64("model_timeout_seconds", 120)?,
+            max_tokens: self.setting_u64("model_max_tokens", 6000)?,
             has_api_key,
         })
     }
@@ -268,7 +269,13 @@ impl Storage {
         }
         self.set_setting("model_base_url", input.base_url.trim())?;
         self.set_setting("model_name", input.model.trim())?;
+        if !(256..=16_384).contains(&input.max_tokens) {
+            return Err(CommandError::invalid_input(
+                "模型输出上限应设置为 256 至 16384 tokens。",
+            ));
+        }
         self.set_setting("model_timeout_seconds", &input.timeout_seconds.to_string())?;
+        self.set_setting("model_max_tokens", &input.max_tokens.to_string())?;
         Ok(())
     }
 

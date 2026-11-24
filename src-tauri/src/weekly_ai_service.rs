@@ -1,4 +1,6 @@
-use crate::ai_service::{render_template, request_chat, validate_model_url};
+use crate::ai_service::{
+    credential_api_key, render_template, request_chat_logged, validate_model_url,
+};
 use crate::credential_service;
 use crate::error::CommandError;
 use crate::models::{GenerateWeeklyInput, WeeklyGenerationPreview, WorkdayStatus};
@@ -81,9 +83,17 @@ pub async fn generate_weekly(
     }
     let preview = weekly_preview(storage, &input)?;
     let settings = storage.model_settings(true)?;
-    let api_key = credential_service::api_key()?;
-    let output = request_chat(&settings, &api_key, &preview.prompt).await?;
-    storage.save_weekly_generation(WeeklyGenerationRecord {
+    let api_key = credential_api_key(storage, "weekly_report")?;
+    let output = request_chat_logged(
+        storage,
+        &settings,
+        &api_key,
+        &preview.prompt,
+        "weekly_report",
+    )
+    .await?
+    .content;
+    let report = storage.save_weekly_generation(WeeklyGenerationRecord {
         kind: input.kind,
         week_start: input.week_start,
         manual_input: input.manual_input,
@@ -95,7 +105,14 @@ pub async fn generate_weekly(
         input_materials: preview.materials,
         selected_dates: input.selected_dates,
         source_signature: preview.source_signature,
-    })
+    })?;
+    storage.log(
+        "info",
+        "weekly_report.generated",
+        "周报草稿已保存",
+        json!({"reportId": report.id, "kind": report.kind, "weekStart": report.week_start}),
+    );
+    Ok(report)
 }
 
 fn weekly_materials(

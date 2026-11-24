@@ -73,6 +73,7 @@ pub struct DailyGenerationRecord {
 
 pub struct Storage {
     connection: Mutex<Connection>,
+    log_path: Option<std::path::PathBuf>,
 }
 
 impl Storage {
@@ -82,7 +83,11 @@ impl Storage {
             fs::create_dir_all(parent)?;
         }
         let connection = Connection::open(path)?;
-        Self::from_connection(connection)
+        let mut storage = Self::from_connection(connection)?;
+        storage.log_path = path
+            .parent()
+            .map(|parent| parent.join("logs").join("devbrief.jsonl"));
+        Ok(storage)
     }
 
     fn from_connection(connection: Connection) -> Result<Self, CommandError> {
@@ -90,6 +95,7 @@ impl Storage {
         Self::initialize(&mut connection)?;
         Ok(Self {
             connection: Mutex::new(connection),
+            log_path: None,
         })
     }
 
@@ -191,8 +197,16 @@ impl Storage {
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
-        self.get_daily_report(&input.report_date)?
-            .ok_or_else(|| CommandError::not_found("保存后未能读取日报，请重试。"))
+        let report = self
+            .get_daily_report(&input.report_date)?
+            .ok_or_else(|| CommandError::not_found("保存后未能读取日报，请重试。"))?;
+        self.log(
+            "info",
+            "daily_report.saved",
+            "日报编辑内容已保存",
+            serde_json::json!({"reportId": report.id, "reportDate": report.report_date}),
+        );
+        Ok(report)
     }
 
     pub fn archive_daily_report(&self, report_date: &str) -> Result<DailyReport, CommandError> {
@@ -215,8 +229,16 @@ impl Storage {
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
-        self.get_daily_report(report_date)?
-            .ok_or_else(|| CommandError::not_found("归档后未能读取日报，请重试。"))
+        let report = self
+            .get_daily_report(report_date)?
+            .ok_or_else(|| CommandError::not_found("归档后未能读取日报，请重试。"))?;
+        self.log(
+            "info",
+            "daily_report.archived",
+            "日报已由用户审核归档",
+            serde_json::json!({"reportId": report.id, "reportDate": report.report_date}),
+        );
+        Ok(report)
     }
 
     pub fn save_daily_generation(
@@ -306,6 +328,60 @@ impl Storage {
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn log(
+        &self,
+        level: &str,
+        event: &str,
+        message: impl Into<String>,
+        details: serde_json::Value,
+    ) {
+        if let Some(path) = &self.log_path {
+            if let Err(error) =
+                crate::logging_service::append(path, level, event, &message.into(), details)
+            {
+                eprintln!("Unable to append local diagnostic log: {error}");
+            }
+        }
+    }
+
+    pub fn recent_logs(
+        &self,
+        limit: u32,
+    ) -> Result<crate::logging_service::LogOverview, CommandError> {
+        let path = self.log_path.as_ref().ok_or_else(|| {
+            CommandError::service("log_unavailable", "当前存储没有可用的诊断日志文件。")
+        })?;
+        crate::logging_service::recent(path, limit)
+    }
+
+    pub fn clear_logs(&self) -> Result<crate::models::OperationResult, CommandError> {
+        let path = self.log_path.as_ref().ok_or_else(|| {
+            CommandError::service("log_unavailable", "当前存储没有可用的诊断日志文件。")
+        })?;
+        crate::logging_service::clear(path)?;
+        self.log(
+            "info",
+            "logs.cleared",
+            "诊断日志已清空",
+            serde_json::Value::Null,
+        );
+        Ok(crate::models::OperationResult {
+            success: true,
+            message: "诊断日志已清空。".to_owned(),
+            path: Some(path.to_string_lossy().to_string()),
+        })
+    }
+
+    pub fn export_logs(
+        &self,
+        destination: &str,
+    ) -> Result<crate::models::OperationResult, CommandError> {
+        let path = self.log_path.as_ref().ok_or_else(|| {
+            CommandError::service("log_unavailable", "当前存储没有可用的诊断日志文件。")
+        })?;
+        crate::logging_service::export_recent(path, Path::new(destination), 200)
     }
 
     fn lock_connection(&self) -> Result<std::sync::MutexGuard<'_, Connection>, CommandError> {

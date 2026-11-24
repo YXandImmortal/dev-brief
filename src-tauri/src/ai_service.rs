@@ -7,7 +7,21 @@ use crate::models::{
 use crate::storage::{DailyGenerationRecord, DailyReport, Storage};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ChatResponse {
+    pub content: String,
+    pub http_status: u16,
+    pub request_id: Option<String>,
+    pub finish_reason: Option<String>,
+    pub elapsed_ms: u64,
+    pub prompt_chars: usize,
+    pub content_chars: usize,
+    pub reasoning_chars: usize,
+    pub completion_tokens: Option<u64>,
+}
 
 pub fn daily_preview(
     storage: &Storage,
@@ -67,7 +81,7 @@ pub async fn generate_daily(
     storage: &Storage,
     input: GenerateDailyInput,
 ) -> Result<DailyReport, CommandError> {
-    let api_key = credential_service::api_key()?;
+    let api_key = credential_api_key(storage, "daily_report")?;
     generate_daily_with_key(storage, input, &api_key).await
 }
 
@@ -86,25 +100,41 @@ async fn generate_daily_with_key(
     }
     let preview = daily_preview(storage, &input)?;
     let settings = storage.model_settings(true)?;
-    let output = request_chat(&settings, api_key, &preview.prompt).await?;
-    storage.save_daily_generation(DailyGenerationRecord {
+    let output = request_chat_logged(storage, &settings, api_key, &preview.prompt, "daily_report")
+        .await?
+        .content;
+    let report = storage.save_daily_generation(DailyGenerationRecord {
         report_date: input.report_date,
         manual_input: input.manual_input,
         content: output.clone(),
         model_raw_output: output,
-        model_name: settings.model,
+        model_name: settings.model.clone(),
         prompt_snapshot: preview.prompt,
         input_materials: preview.materials,
         commit_ids: input.commit_ids,
         uncommitted: input.uncommitted,
-    })
+    })?;
+    storage.log(
+        "info",
+        "daily_report.generated",
+        "日报草稿已保存",
+        json!({"reportId": report.id, "reportDate": report.report_date, "model": settings.model.clone()}),
+    );
+    Ok(report)
 }
 
 pub async fn test_connection(storage: &Storage) -> Result<OperationResult, CommandError> {
     let settings = storage.model_settings(true)?;
     validate_model_url(&settings)?;
-    let api_key = credential_service::api_key()?;
-    request_chat(&settings, &api_key, "请仅回复 OK，用于验证 API 连接。").await?;
+    let api_key = credential_api_key(storage, "connection_test")?;
+    request_chat_logged(
+        storage,
+        &settings,
+        &api_key,
+        "请仅回复 OK，用于验证 API 连接。",
+        "connection_test",
+    )
+    .await?;
     Ok(OperationResult {
         success: true,
         message: format!("连接成功，模型 {} 已返回有效响应。", settings.model),
@@ -250,8 +280,9 @@ pub(crate) async fn request_chat(
     settings: &ModelSettings,
     api_key: &str,
     prompt: &str,
-) -> Result<String, CommandError> {
+) -> Result<ChatResponse, CommandError> {
     validate_model_url(settings)?;
+    let started = Instant::now();
     let endpoint = format!(
         "{}/chat/completions",
         settings.base_url.trim_end_matches('/')
@@ -264,12 +295,17 @@ pub(crate) async fn request_chat(
             "model": settings.model,
             "messages": [{"role": "user", "content": prompt}],
             "temperature": 0.2,
-            "max_tokens": 3000,
+            "max_tokens": settings.max_tokens,
             "stream": false
         }))
         .send()
         .await
         .map_err(|error| {
+            let details = json!({
+                "model": settings.model,
+                "promptChars": prompt.chars().count(),
+                "elapsedMs": started.elapsed().as_millis() as u64,
+            });
             if error.is_timeout() {
                 CommandError::service(
                     "request_timeout",
@@ -284,13 +320,25 @@ pub(crate) async fn request_chat(
                     "无法连接 DeepSeek 接口，请检查网络、代理和接口地址。当前内容未丢失。",
                 )
             }
+            .with_details(details)
         })?;
     let status = response.status();
+    let request_id = response
+        .headers()
+        .get("x-request-id")
+        .or_else(|| response.headers().get("x-ds-request-id"))
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
     let body = response.text().await.map_err(|_| {
         CommandError::service(
             "invalid_response",
             "DeepSeek 返回了无法读取的响应，请稍后重试或检查兼容接口。",
         )
+        .with_details(json!({
+            "httpStatus": status.as_u16(),
+            "requestId": request_id,
+            "elapsedMs": started.elapsed().as_millis() as u64,
+        }))
     })?;
     if !status.is_success() {
         let code = match status.as_u16() {
@@ -307,29 +355,187 @@ pub(crate) async fn request_chat(
             500..=599 => "DeepSeek 服务暂时异常，请稍后手动重试。",
             _ => "DeepSeek 请求失败，请检查接口配置后重试。",
         };
-        return Err(CommandError::service(code, message));
+        let api_message = api_error_message(&body, api_key);
+        return Err(CommandError::service(
+            code,
+            match &api_message {
+                Some(detail) => format!("{message}（HTTP {}）接口信息：{detail}", status.as_u16()),
+                None => format!("{message}（HTTP {}）", status.as_u16()),
+            },
+        )
+        .with_details(json!({
+            "model": settings.model,
+            "httpStatus": status.as_u16(),
+            "requestId": request_id,
+            "elapsedMs": started.elapsed().as_millis() as u64,
+            "promptChars": prompt.chars().count(),
+            "apiMessage": api_message,
+        })));
     }
     let body: Value = serde_json::from_str(&body).map_err(|_| {
         CommandError::service(
             "invalid_response",
             "DeepSeek 返回了无法解析的响应，请稍后重试或检查兼容接口。",
         )
+        .with_details(json!({
+            "httpStatus": status.as_u16(),
+            "requestId": request_id,
+            "elapsedMs": started.elapsed().as_millis() as u64,
+        }))
     })?;
-    body.get("choices")
+    let choice = body
+        .get("choices")
         .and_then(Value::as_array)
         .and_then(|choices| choices.first())
-        .and_then(|choice| choice.get("message"))
+        .ok_or_else(|| {
+            CommandError::service("invalid_response", "接口响应中没有有效的报告选项。")
+                .with_details(json!({"httpStatus": status.as_u16(), "requestId": request_id}))
+        })?;
+    let finish_reason = choice
+        .get("finish_reason")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let message = choice.get("message");
+    let content = message
         .and_then(|message| message.get("content"))
         .and_then(Value::as_str)
         .map(str::trim)
-        .filter(|content| !content.is_empty())
-        .map(str::to_owned)
-        .ok_or_else(|| {
-            CommandError::service(
-                "invalid_response",
-                "接口响应中没有有效的报告文本，请检查模型兼容性或重试。",
-            )
-        })
+        .unwrap_or_default();
+    let reasoning_chars = message
+        .and_then(|message| message.get("reasoning_content"))
+        .and_then(Value::as_str)
+        .map(|reasoning| reasoning.chars().count())
+        .unwrap_or(0);
+    let completion_tokens = body
+        .get("usage")
+        .and_then(|usage| usage.get("completion_tokens"))
+        .and_then(Value::as_u64);
+    let details = json!({
+        "model": settings.model,
+        "httpStatus": status.as_u16(),
+        "requestId": request_id,
+        "finishReason": finish_reason,
+        "elapsedMs": started.elapsed().as_millis() as u64,
+        "promptChars": prompt.chars().count(),
+        "contentChars": content.chars().count(),
+        "reasoningChars": reasoning_chars,
+        "completionTokens": completion_tokens,
+    });
+    if finish_reason.as_deref() == Some("length") {
+        return Err(CommandError::service(
+            "response_truncated",
+            if content.is_empty() {
+                "模型的推理内容已耗尽输出上限，尚未生成正文。请提高输出上限或减少材料后重试；当前草稿未改变。"
+            } else {
+                "模型输出达到上限并被截断，未保存这份不完整报告。请提高输出上限或手动重试。"
+            },
+        )
+        .with_details(details));
+    }
+    if content.is_empty() {
+        return Err(CommandError::service(
+            "invalid_response",
+            "接口响应中没有有效的报告文本，请检查模型兼容性或重试。",
+        )
+        .with_details(details));
+    }
+    Ok(ChatResponse {
+        content: content.to_owned(),
+        http_status: status.as_u16(),
+        request_id,
+        finish_reason,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        prompt_chars: prompt.chars().count(),
+        content_chars: content.chars().count(),
+        reasoning_chars,
+        completion_tokens,
+    })
+}
+
+pub(crate) fn credential_api_key(
+    storage: &Storage,
+    operation: &str,
+) -> Result<String, CommandError> {
+    credential_service::api_key().map_err(|error| {
+        storage.log(
+            "error",
+            "ai.credentials.failed",
+            "无法读取模型凭据",
+            json!({"operation": operation, "errorCode": error.code}),
+        );
+        error
+    })
+}
+
+pub(crate) async fn request_chat_logged(
+    storage: &Storage,
+    settings: &ModelSettings,
+    api_key: &str,
+    prompt: &str,
+    operation: &str,
+) -> Result<ChatResponse, CommandError> {
+    storage.log(
+        "info",
+        "ai.request.started",
+        "模型请求已发起",
+        json!({
+            "operation": operation,
+            "model": settings.model,
+            "promptChars": prompt.chars().count(),
+            "timeoutSeconds": settings.timeout_seconds,
+            "maxTokens": settings.max_tokens,
+        }),
+    );
+    let result = request_chat(settings, api_key, prompt).await;
+    match &result {
+        Ok(response) => storage.log(
+            "info",
+            "ai.request.completed",
+            "模型请求成功",
+            json!({
+                "operation": operation,
+                "model": settings.model,
+                "httpStatus": response.http_status,
+                "requestId": response.request_id,
+                "finishReason": response.finish_reason,
+                "elapsedMs": response.elapsed_ms,
+                "promptChars": response.prompt_chars,
+                "contentChars": response.content_chars,
+                "reasoningChars": response.reasoning_chars,
+                "completionTokens": response.completion_tokens,
+            }),
+        ),
+        Err(error) => storage.log(
+            "error",
+            "ai.request.failed",
+            if api_key.is_empty() {
+                error.message.clone()
+            } else {
+                error.message.replace(api_key, "[已隐藏]")
+            },
+            json!({
+                "operation": operation,
+                "model": settings.model,
+                "errorCode": error.code,
+                "diagnostics": error.details,
+            }),
+        ),
+    }
+    result
+}
+
+fn api_error_message(body: &str, api_key: &str) -> Option<String> {
+    let body: Value = serde_json::from_str(body).ok()?;
+    let message = body.get("error")?.get("message")?.as_str()?.trim();
+    if message.is_empty() {
+        return None;
+    }
+    let redacted = if api_key.is_empty() {
+        message.to_owned()
+    } else {
+        message.replace(api_key, "[已隐藏]")
+    };
+    Some(redacted.chars().take(240).collect())
 }
 
 #[cfg(test)]
@@ -439,6 +645,7 @@ mod tests {
                 base_url,
                 model: "mock-model".to_owned(),
                 timeout_seconds: 5,
+                max_tokens: 6000,
             })
             .unwrap();
         let snippet = "@@ -1 +1 @@\n+const progress = 'pending';";
@@ -477,6 +684,7 @@ mod tests {
                 base_url,
                 model: "mock-model".to_owned(),
                 timeout_seconds: 5,
+                max_tokens: 6000,
             })
             .unwrap();
         let report = tauri::async_runtime::block_on(async {
@@ -506,7 +714,159 @@ mod tests {
         assert!(report.prompt_snapshot.unwrap().contains("联调测试"));
     }
 
+    #[test]
+    #[ignore = "requires DEVBRIEF_REAL_API_TEST=1 and an explicitly supplied prompt"]
+    fn probes_the_configured_real_model_without_saving_reports() {
+        if std::env::var("DEVBRIEF_REAL_API_TEST").as_deref() != Ok("1") {
+            return;
+        }
+        use rusqlite::{Connection, OpenFlags, OptionalExtension};
+
+        let database = std::env::var_os("DEVBRIEF_PROBE_DB")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| {
+                std::path::PathBuf::from(std::env::var_os("APPDATA").unwrap())
+                    .join("com.devbrief.desktop")
+                    .join("devbrief.db")
+            });
+        let connection =
+            Connection::open_with_flags(&database, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let setting = |key: &str, default: &str| {
+            connection
+                .query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| {
+                    row.get::<_, String>(0)
+                })
+                .optional()
+                .unwrap()
+                .unwrap_or_else(|| default.to_owned())
+        };
+        let settings = ModelSettings {
+            base_url: setting("model_base_url", "https://api.deepseek.com"),
+            model: setting("model_name", "deepseek-chat"),
+            timeout_seconds: setting("model_timeout_seconds", "60").parse().unwrap_or(60),
+            max_tokens: setting("model_max_tokens", "6000").parse().unwrap_or(6000),
+            has_api_key: true,
+        };
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("probe.db")).unwrap();
+        storage
+            .save_model_settings(ModelSettingsInput {
+                base_url: settings.base_url.clone(),
+                model: settings.model.clone(),
+                timeout_seconds: settings.timeout_seconds,
+                max_tokens: settings.max_tokens,
+            })
+            .unwrap();
+        let settings = storage.model_settings(true).unwrap();
+        let prompt = std::env::var_os("DEVBRIEF_PROBE_PROMPT_PATH")
+            .map(|path| std::fs::read_to_string(path).unwrap())
+            .unwrap_or_else(|| "请仅回复 OK，用于验证 API 连接。".to_owned());
+        let api_key = credential_service::api_key().unwrap();
+        let result = tauri::async_runtime::block_on(request_chat_logged(
+            &storage,
+            &settings,
+            &api_key,
+            &prompt,
+            "diagnostic_probe",
+        ));
+        let logs = storage.recent_logs(10).unwrap();
+        let serialized_logs = serde_json::to_string(&logs.entries).unwrap();
+        assert!(!serialized_logs.contains(&api_key));
+        assert!(!serialized_logs.contains(&prompt));
+        println!(
+            "REAL_API_LOG_CHECK entries={} no_secrets=true",
+            logs.entries.len()
+        );
+        match result {
+            Ok(response) => {
+                let tail = response
+                    .content
+                    .chars()
+                    .skip(response.content_chars.saturating_sub(240))
+                    .collect::<String>();
+                println!(
+                    "REAL_API_OK {}",
+                    serde_json::to_string_pretty(&json!({
+                        "model": settings.model,
+                        "maxTokens": settings.max_tokens,
+                        "httpStatus": response.http_status,
+                        "requestId": response.request_id,
+                        "finishReason": response.finish_reason,
+                        "elapsedMs": response.elapsed_ms,
+                        "promptChars": response.prompt_chars,
+                        "contentChars": response.content_chars,
+                        "reasoningChars": response.reasoning_chars,
+                        "completionTokens": response.completion_tokens,
+                        "contentTail": tail,
+                    }))
+                    .unwrap()
+                );
+            }
+            Err(error) => println!(
+                "REAL_API_ERROR {}",
+                serde_json::to_string_pretty(&error).unwrap()
+            ),
+        }
+    }
+
+    #[test]
+    fn rejects_truncated_content_and_preserves_finish_reason() {
+        let (base_url, server) = mock_deepseek_server_with_body(
+            r#"{"choices":[{"finish_reason":"length","message":{"content":"未完成的日报","reasoning_content":"推理内容"}}],"usage":{"completion_tokens":3000}}"#,
+        );
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("test.db")).unwrap();
+        storage
+            .save_model_settings(ModelSettingsInput {
+                base_url,
+                model: "mock-model".to_owned(),
+                timeout_seconds: 5,
+                max_tokens: 3000,
+            })
+            .unwrap();
+        let settings = storage.model_settings(false).unwrap();
+        let error = tauri::async_runtime::block_on(request_chat(
+            &settings,
+            "synthetic-test-key",
+            "联调测试",
+        ))
+        .unwrap_err();
+        server.join().unwrap();
+        assert_eq!(error.code, "response_truncated");
+        assert!(error.message.contains("不完整报告"));
+        assert_eq!(error.details.unwrap()["finishReason"], "length");
+    }
+
+    #[test]
+    fn validates_output_limits_and_redacts_api_error_secrets() {
+        let directory = tempfile::tempdir().unwrap();
+        let storage = Storage::open(directory.path().join("test.db")).unwrap();
+        assert_eq!(storage.model_settings(false).unwrap().max_tokens, 6000);
+        let error = storage
+            .save_model_settings(ModelSettingsInput {
+                base_url: "https://api.deepseek.com".to_owned(),
+                model: "deepseek-chat".to_owned(),
+                timeout_seconds: 60,
+                max_tokens: 128,
+            })
+            .unwrap_err();
+        assert_eq!(error.code, "invalid_input");
+        let message = api_error_message(
+            r#"{"error":{"message":"invalid key sk-synthetic-key-123456"}}"#,
+            "sk-synthetic-key-123456",
+        )
+        .unwrap();
+        assert!(!message.contains("sk-synthetic-key-123456"));
+        assert!(message.contains("[已隐藏]"));
+    }
+
     fn mock_deepseek_server() -> (String, thread::JoinHandle<String>) {
+        mock_deepseek_server_with_body(
+            r#"{"choices":[{"message":{"content":"今日工作\n完成本地模拟生成。"}}]}"#,
+        )
+    }
+
+    fn mock_deepseek_server_with_body(body: &'static str) -> (String, thread::JoinHandle<String>) {
         let certified = rcgen::generate_simple_self_signed(vec!["localhost".to_owned()]).unwrap();
         let certificate: CertificateDer<'static> = certified.cert.der().clone();
         let key = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(
@@ -534,15 +894,14 @@ mod tests {
                 }
             }
             let request_text = String::from_utf8_lossy(&request);
-            let body = request_text.split_once("\r\n\r\n").unwrap().1;
-            let request: Value = serde_json::from_str(body).unwrap();
+            let request_body = request_text.split_once("\r\n\r\n").unwrap().1;
+            let request: Value = serde_json::from_str(request_body).unwrap();
             assert_eq!(request["model"].as_str(), Some("mock-model"));
             let prompt = request["messages"][0]["content"]
                 .as_str()
                 .unwrap()
                 .to_owned();
             assert!(prompt.contains("联调测试"));
-            let body = r#"{"choices":[{"message":{"content":"今日工作\n完成本地模拟生成。"}}]}"#;
             let response = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),

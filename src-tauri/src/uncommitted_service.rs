@@ -61,6 +61,20 @@ pub fn scan_uncommitted_changes(
             }),
         }
     }
+    storage.log(
+        if results.iter().any(|result| result.error.is_some()) {
+            "warn"
+        } else {
+            "info"
+        },
+        "git.uncommitted.scanned",
+        "未提交修改扫描完成",
+        serde_json::json!({
+            "reportDate": report_date,
+            "totalFiles": total_files,
+            "failedRepositories": results.iter().filter(|result| result.error.is_some()).count(),
+        }),
+    );
     Ok(UncommittedScanResult {
         report_date: report_date.to_owned(),
         scanned_at: now(),
@@ -626,7 +640,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let repository = directory.path().join("中文 仓库");
         fs::create_dir(&repository).unwrap();
-        git(&repository, &["init", "-b", "main"]);
+        git(&repository, &["init"]);
+        git(&repository, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         git(&repository, &["config", "user.name", "测试用户"]);
         git(&repository, &["config", "user.email", "dev@example.com"]);
         git(&repository, &["config", "commit.gpgsign", "false"]);
@@ -691,7 +706,8 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let repository = directory.path().join("empty repository");
         fs::create_dir(&repository).unwrap();
-        git(&repository, &["init", "-b", "main"]);
+        git(&repository, &["init"]);
+        git(&repository, &["symbolic-ref", "HEAD", "refs/heads/main"]);
         fs::write(repository.join("first file.txt"), "第一行\n第二行\n").unwrap();
         let storage = Storage::open(directory.path().join("test.db")).unwrap();
         let repository_id = storage
