@@ -201,7 +201,7 @@ function baseState(scenario: PreviewScenario): PreviewState {
     reminderLogs: [{ id: 1, ruleKind: 'daily', targetPeriod: today, scheduledAt: timestamp, actualAt: timestamp, action: 'sent', detail: '按计划触发提醒（预览）。', createdAt: timestamp }],
     diagnosticLogs: [
       { timestamp, level: 'info', event: 'ai.request.completed', message: '模型请求成功（虚构预览）', details: { operation: 'connection_test', httpStatus: 200, finishReason: 'stop', elapsedMs: 2252, contentChars: 2 } },
-      { timestamp, level: 'info', event: 'app.started', message: '应用已启动（虚构预览）', details: { version: '0.1.3' } },
+      { timestamp, level: 'info', event: 'app.started', message: '应用已启动（虚构预览）', details: { version: '0.1.4' } },
     ],
     autostart: false,
     workdaySettings: { weekdays: [1, 2, 3, 4, 5], overrides: [] },

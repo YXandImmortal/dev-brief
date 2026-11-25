@@ -23,6 +23,9 @@
   --color-danger-bg: #fff3f2;
   --color-success: #276258;
   --color-success-bg: #eef9f5;
+  --scrollbar-thumb: rgb(67 102 105 / 30%);
+  --scrollbar-thumb-hover: rgb(39 125 110 / 52%);
+  --scrollbar-thumb-active: rgb(39 125 110 / 64%);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
