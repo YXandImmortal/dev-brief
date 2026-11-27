@@ -1,4 +1,5 @@
 import type { CommitSnapshot } from '../types/git'
+import type { DocumentSource } from '../types/document'
 import type {
   DailyReport,
   GenerateDailyInput,
@@ -26,6 +27,10 @@ export function listDailyReports(limit = 90): Promise<DailyReport[]> {
 
 export function listDailyCommits(reportDate: string): Promise<CommitSnapshot[]> {
   return command('list_daily_commits', { reportDate })
+}
+
+export function listDailyDocuments(reportDate: string): Promise<DocumentSource[]> {
+  return command('list_daily_documents', { reportDate })
 }
 
 export function saveDailyReport(input: SaveDailyReportInput): Promise<DailyReport> {

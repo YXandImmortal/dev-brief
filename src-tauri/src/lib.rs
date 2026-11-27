@@ -2,10 +2,13 @@ mod ai_service;
 mod commands;
 mod credential_service;
 mod defaults;
+mod document_ai_service;
+mod document_service;
 mod error;
 mod git_service;
 mod logging_service;
 mod models;
+mod path_security;
 mod reminder_service;
 mod storage;
 mod system_service;
@@ -76,6 +79,7 @@ pub fn run() {
             commands::list_daily_reports,
             commands::list_daily_commits,
             commands::list_daily_uncommitted_files,
+            commands::list_daily_documents,
             commands::list_report_versions,
             commands::preview_daily_generation,
             commands::generate_daily_report,
@@ -105,6 +109,17 @@ pub fn run() {
             commands::delete_api_key,
             commands::list_prompt_templates,
             commands::save_prompt_template,
+            commands::import_documents,
+            commands::list_documents,
+            commands::get_document,
+            commands::remove_document,
+            commands::update_document_status,
+            commands::preview_document_summary,
+            commands::generate_document_summary,
+            commands::save_document_summary,
+            commands::confirm_document_summary,
+            commands::get_document_policy,
+            commands::save_document_policy,
             commands::scan_uncommitted_changes,
             commands::get_uncommitted_selection,
             commands::save_uncommitted_selection,

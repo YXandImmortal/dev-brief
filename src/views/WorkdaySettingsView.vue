@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
 import { getErrorMessage } from '../services/command'
 import {
   deleteWorkdayOverride,
@@ -114,40 +120,36 @@ onMounted(load)
         <p>常规工作日、节假日和临时加班由同一服务提供给工作台、周报与提醒。</p>
       </div>
     </header>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取工作日设置…
-    </div>
+      description="正在读取工作日设置…"
+    />
 
     <template v-else-if="settings">
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>常规工作日</h3><p>默认按周一至周五处理；修改后只影响日期判断，不自动生成工作内容。</p></div>
-          <button
-            class="primary-button"
-            type="button"
-            :disabled="saving || !settings.weekdays.length"
+      <AppCard
+        title="常规工作日"
+        description="默认按周一至周五处理；修改后只影响日期判断，不自动生成工作内容。"
+      >
+        <template #actions>
+          <AppButton
+            variant="primary"
+            :loading="saving"
+            :disabled="!settings.weekdays.length"
             @click="saveWeekdays"
           >
             保存常规工作日
-          </button>
-        </div>
+          </AppButton>
+        </template>
         <div class="weekday-settings">
           <label
             v-for="(_, index) in weekdayNames"
@@ -161,50 +163,79 @@ onMounted(load)
             >{{ weekdayNames[index] }}
           </label>
         </div>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>添加日期例外</h3><p>节假日/调休优先于常规工作日；临时加班只作用于所选日期。</p></div>
-        </div>
+      <AppCard
+        title="添加日期例外"
+        description="节假日/调休优先于常规工作日；临时加班只作用于所选日期。"
+      >
         <form
           class="form-grid three-columns"
           @submit.prevent="submitOverride"
         >
-          <label class="form-field"><span>日期</span><input
-            v-model="form.date"
-            type="date"
-            required
-          ></label>
-          <label class="form-field">
-            <span>例外类型</span>
-            <select v-model="form.kind">
-              <option value="overtime">临时加班</option>
-              <option value="holiday">节假日/调休</option>
+          <AppField
+            for="override-date"
+            label="日期"
+          >
+            <input
+              id="override-date"
+              v-model="form.date"
+              type="date"
+              required
+            >
+          </AppField>
+          <AppField
+            for="override-kind"
+            label="例外类型"
+          >
+            <select
+              id="override-kind"
+              v-model="form.kind"
+            >
+              <option value="overtime">
+                临时加班
+              </option>
+              <option value="holiday">
+                节假日/调休
+              </option>
             </select>
-          </label>
-          <label class="form-field"><span>原因（可选）</span><input
-            v-model="form.reason"
-            type="text"
-            maxlength="200"
-            placeholder="例如 项目验证、法定节假日"
-          ></label>
+          </AppField>
+          <AppField
+            for="override-reason"
+            label="原因（可选）"
+          >
+            <input
+              id="override-reason"
+              v-model="form.reason"
+              type="text"
+              maxlength="200"
+              placeholder="例如 项目验证、法定节假日"
+            >
+          </AppField>
           <div class="form-actions full-width">
-            <button
-              class="primary-button"
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               保存日期例外
-            </button>
+            </AppButton>
           </div>
         </form>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>日期例外记录</h3><p>删除只移除对应日期的标记，不影响其他日期和报告内容。</p></div><span class="count-badge">{{ settings.overrides.length }} 条</span>
-        </div>
+      <AppCard
+        title="日期例外记录"
+        description="删除只移除对应日期的标记，不影响其他日期和报告内容。"
+      >
+        <template #actions>
+          <AppBadge
+            tone="brand"
+            size="sm"
+          >
+            {{ settings.overrides.length }} 条
+          </AppBadge>
+        </template>
         <div
           v-if="settings.overrides.length"
           class="record-list"
@@ -218,27 +249,24 @@ onMounted(load)
               <strong>{{ item.date }} · {{ item.kind === 'overtime' ? '临时加班' : '节假日/调休' }}</strong>
               <span>{{ item.reason || '未填写原因' }}</span>
             </div>
-            <span
-              class="status-tag"
-              :class="item.kind === 'overtime' ? 'archived' : 'draft'"
-            >{{ item.kind === 'overtime' ? '按工作日' : '按休息日' }}</span>
-            <button
-              class="text-button danger-text"
-              type="button"
+            <AppBadge :tone="item.kind === 'overtime' ? 'success' : 'warning'">
+              {{ item.kind === 'overtime' ? '按工作日' : '按休息日' }}
+            </AppBadge>
+            <AppButton
+              variant="text"
+              class="danger-text"
               :disabled="saving"
               @click="removeOverride(item)"
             >
               删除
-            </button>
+            </AppButton>
           </article>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          暂无日期例外。需要调休或临时加班时，可在上方添加。
-        </p>
-      </section>
+          description="暂无日期例外。需要调休或临时加班时，可在上方添加。"
+        />
+      </AppCard>
     </template>
   </div>
 </template>

@@ -18,13 +18,9 @@
 .prompt-editor { min-height: 360px; margin-top: 14px; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 13px; }
 .template-name { margin-bottom: 14px; }
 .variable-help { color: #617980; font-family: "Cascadia Code", "Microsoft YaHei", monospace; font-size: 12px; line-height: 1.8; }
-.tab-list { display: flex; gap: 6px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid #e4e9eb; }
-.tab-button { padding: 8px 14px; color: #61747c; background: transparent; border: 1px solid transparent; border-radius: 6px; }
-.tab-button.active { color: #25695d; background: #eaf5f2; border-color: #bfddd5; }
 .key-form { align-items: flex-end; flex-wrap: wrap; margin-top: 20px; padding-top: 18px; border-top: 1px solid #e8edef; }
 .key-form .form-field { flex: 1; min-width: 260px; }
-.key-form .secondary-button,
-.key-form .danger-button { flex-shrink: 0; }
+.key-form .app-button { flex-shrink: 0; }
 .modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 24px; background: rgb(8 25 30 / 48%); }
 .modal-card { display: flex; flex-direction: column; width: min(600px, 100%); max-height: calc(100vh - 48px); background: #fff; border-radius: 12px; box-shadow: 0 24px 80px rgb(0 0 0 / 24%); }
 .modal-card.wide { width: min(900px, 100%); }
@@ -128,6 +124,8 @@
   gap: 14px;
 }
 
+.archive-card .app-card-heading { flex: 1; }
+
 .workbench-meta {
   display: flex;
   flex-wrap: wrap;
@@ -169,8 +167,8 @@
   }
 }
 
-.generation-bar .primary-button,
-.scan-toolbar .secondary-button {
+.generation-bar .app-button,
+.scan-toolbar .app-button {
   flex-shrink: 0;
   white-space: nowrap;
 }

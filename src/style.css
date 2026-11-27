@@ -2,8 +2,10 @@
 @import './styles/base.css';
 @import './styles/today.css';
 @import './styles/uncommitted.css';
+@import './styles/documents.css';
 @import './styles/weekly.css';
 @import './styles/settings.css';
+@import './styles/components.css';
 @import './styles/refinements.css';
 
 .history-layout {

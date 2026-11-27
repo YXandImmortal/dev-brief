@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
   deleteAuthorIdentity,
@@ -15,8 +21,10 @@ import {
   setRepositoryEnabled,
 } from '../services/settingsService'
 import { getUncommittedPolicy, saveUncommittedPolicy } from '../services/uncommittedService'
+import { getDocumentPolicy, saveDocumentPolicy } from '../services/documentService'
 import type { AuthorIdentity, GitStatus, Repository } from '../types/settings'
 import { DEFAULT_UNCOMMITTED_POLICY } from '../types/uncommitted'
+import { DEFAULT_DOCUMENT_POLICY } from '../types/document'
 
 const previewMode = isStylePreview()
 const repositories = ref<Repository[]>([])
@@ -32,6 +40,9 @@ const successMessage = ref('')
 const originalGitSettings = ref('{}')
 const uncommittedPolicy = ref({ ...DEFAULT_UNCOMMITTED_POLICY })
 const originalUncommittedPolicy = ref(JSON.stringify(DEFAULT_UNCOMMITTED_POLICY))
+const documentPolicy = ref({ ...DEFAULT_DOCUMENT_POLICY })
+const documentPatterns = ref('')
+const originalDocumentPolicy = ref('{}')
 const hasUnsavedChanges = computed(
   () =>
     repositoryForm.value.path.trim().length > 0 ||
@@ -40,21 +51,26 @@ const hasUnsavedChanges = computed(
     authorForm.value.username.trim().length > 0 ||
     authorForm.value.aliases.trim().length > 0 ||
     JSON.stringify(gitForm.value) !== originalGitSettings.value ||
-    JSON.stringify(uncommittedPolicy.value) !== originalUncommittedPolicy.value,
+    JSON.stringify(uncommittedPolicy.value) !== originalUncommittedPolicy.value ||
+    JSON.stringify({ policy: documentPolicy.value, patterns: documentPatterns.value }) !== originalDocumentPolicy.value,
 )
 
 async function load() {
   loading.value = true
   errorMessage.value = ''
   try {
-    const [repositoryData, authorData, status, policy] = await Promise.all([
+    const [repositoryData, authorData, status, policy, documentLimits] = await Promise.all([
       listRepositories(),
       listAuthorIdentities(),
       getGitStatus(),
       getUncommittedPolicy(),
+      getDocumentPolicy(),
     ])
     uncommittedPolicy.value = policy
     originalUncommittedPolicy.value = JSON.stringify(policy)
+    documentPolicy.value = documentLimits
+    documentPatterns.value = documentLimits.sensitivePatterns.join('\n')
+    originalDocumentPolicy.value = JSON.stringify({ policy: documentLimits, patterns: documentPatterns.value })
     repositories.value = repositoryData
     authors.value = authorData
     gitStatus.value = status
@@ -207,8 +223,27 @@ async function submitUncommittedPolicy() {
   }
 }
 
+async function submitDocumentPolicy() {
+  saving.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  try {
+    documentPolicy.value = await saveDocumentPolicy({
+      ...documentPolicy.value,
+      sensitivePatterns: documentPatterns.value.split('\n').map((item) => item.trim()).filter(Boolean),
+    })
+    documentPatterns.value = documentPolicy.value.sensitivePatterns.join('\n')
+    originalDocumentPolicy.value = JSON.stringify({ policy: documentPolicy.value, patterns: documentPatterns.value })
+    successMessage.value = '文档解析限制与敏感路径规则已保存；超限仍会明确拒绝，不会静默截断。'
+  } catch (error) {
+    errorMessage.value = getErrorMessage(error)
+  } finally {
+    saving.value = false
+  }
+}
+
 onBeforeRouteLeave(() => {
-  return !hasUnsavedChanges.value || window.confirm('仓库或作者配置有未保存修改，确定离开吗？')
+  return !hasUnsavedChanges.value || window.confirm('仓库、作者或文档解析配置有未保存修改，确定离开吗？')
 })
 
 onMounted(load)
@@ -226,41 +261,31 @@ onMounted(load)
       </div>
     </header>
 
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取仓库与作者配置…
-    </div>
+      description="正在读取仓库与作者配置…"
+    />
 
     <template v-else>
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>Git 可执行文件</h3>
-            <p>留空时自动检测 PATH 中的 Git；也可指定 git.exe 的完整路径。</p>
-          </div>
-          <span
-            class="status-tag"
-            :class="gitStatus?.available ? 'archived' : 'draft'"
-          >
+      <AppCard
+        title="Git 可执行文件"
+        description="留空时自动检测 PATH 中的 Git；也可指定 git.exe 的完整路径。"
+      >
+        <template #actions>
+          <AppBadge :tone="gitStatus?.available ? 'success' : 'warning'">
             {{ gitStatus?.available ? '可用' : '不可用' }}
-          </span>
-        </div>
+          </AppBadge>
+        </template>
         <p class="muted-text">
           {{ gitStatus?.version }}
         </p>
@@ -268,24 +293,31 @@ onMounted(load)
           class="form-grid"
           @submit.prevent="submitGitSettings"
         >
-          <label class="form-field full-width">
-            <span>Git 路径</span>
+          <AppField
+            for="git-path"
+            label="Git 路径"
+            class="full-width"
+          >
             <input
+              id="git-path"
               v-model="gitForm.gitPath"
               type="text"
               placeholder="例如 C:\Program Files\Git\cmd\git.exe"
             >
-          </label>
-          <label class="form-field">
-            <span>命令超时（秒）</span>
+          </AppField>
+          <AppField
+            for="git-timeout"
+            label="命令超时（秒）"
+          >
             <input
+              id="git-timeout"
               v-model.number="gitForm.timeoutSeconds"
               type="number"
               min="5"
               max="120"
               required
             >
-          </label>
+          </AppField>
           <label class="checkbox-field">
             <input
               v-model="gitForm.includeMerges"
@@ -294,124 +326,222 @@ onMounted(load)
             默认勾选合并提交
           </label>
           <div class="form-actions full-width">
-            <button
-              class="primary-button"
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               保存并检测
-            </button>
+            </AppButton>
           </div>
         </form>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>未提交代码片段限制</h3>
-            <p>默认最多 3 个文件、单文件 12 KiB、合计 24 KiB；超限会拒绝发送，不会静默截断。</p>
-          </div>
-        </div>
+      <AppCard
+        title="未提交代码片段限制"
+        description="默认最多 3 个文件、单文件 12 KiB、合计 24 KiB；超限会拒绝发送，不会静默截断。"
+      >
         <form
           class="form-grid three-columns"
           @submit.prevent="submitUncommittedPolicy"
         >
-          <label class="form-field">
-            <span>最多片段文件数</span>
+          <AppField
+            for="policy-max-files"
+            label="最多片段文件数"
+          >
             <input
+              id="policy-max-files"
               v-model.number="uncommittedPolicy.maxFiles"
               type="number"
               min="1"
               max="10"
               required
             >
-          </label>
-          <label class="form-field">
-            <span>单文件上限（KiB）</span>
+          </AppField>
+          <AppField
+            for="policy-max-file-kib"
+            label="单文件上限（KiB）"
+          >
             <input
+              id="policy-max-file-kib"
               v-model.number="uncommittedPolicy.maxFileKib"
               type="number"
               min="1"
               max="1024"
               required
             >
-          </label>
-          <label class="form-field">
-            <span>合计上限（KiB）</span>
+          </AppField>
+          <AppField
+            for="policy-max-total-kib"
+            label="合计上限（KiB）"
+          >
             <input
+              id="policy-max-total-kib"
               v-model.number="uncommittedPolicy.maxTotalKib"
               type="number"
               min="1"
               max="2048"
               required
             >
-          </label>
+          </AppField>
           <div class="form-actions full-width">
-            <button
-              class="secondary-button"
+            <AppButton
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               保存片段限制
-            </button>
+            </AppButton>
           </div>
         </form>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>本地仓库</h3>
-            <p>添加时会确认 Git 根目录；扫描覆盖本地分支，不执行联网或写操作。</p>
+      <AppCard
+        title="文档解析限制"
+        description="默认最多 10 个文档、单文件 2 MiB、单文档 50000 字符、合计 100000 字符；仅支持 DOCX、Markdown、TXT。"
+      >
+        <form
+          class="form-grid"
+          @submit.prevent="submitDocumentPolicy"
+        >
+          <AppField
+            for="document-max-documents"
+            label="每批最多文档数"
+          >
+            <input
+              id="document-max-documents"
+              v-model.number="documentPolicy.maxDocuments"
+              type="number"
+              min="1"
+              max="50"
+              required
+            >
+          </AppField>
+          <AppField
+            for="document-max-file-kib"
+            label="单文件上限（KiB）"
+          >
+            <input
+              id="document-max-file-kib"
+              v-model.number="documentPolicy.maxFileKib"
+              type="number"
+              min="1"
+              max="10240"
+              required
+            >
+          </AppField>
+          <AppField
+            for="document-max-chars"
+            label="单文档字符上限"
+          >
+            <input
+              id="document-max-chars"
+              v-model.number="documentPolicy.maxDocumentChars"
+              type="number"
+              min="100"
+              max="200000"
+              required
+            >
+          </AppField>
+          <AppField
+            for="document-max-total-chars"
+            label="本批合计字符上限"
+          >
+            <input
+              id="document-max-total-chars"
+              v-model.number="documentPolicy.maxTotalChars"
+              type="number"
+              min="100"
+              max="500000"
+              required
+            >
+          </AppField>
+          <AppField
+            for="document-sensitive-patterns"
+            label="追加敏感路径规则"
+            help="每行一条，按路径小写文本匹配；默认密钥、凭据、依赖目录等规则始终生效。"
+            class="full-width"
+          >
+            <textarea
+              id="document-sensitive-patterns"
+              v-model="documentPatterns"
+              rows="3"
+              placeholder="例如：内部评审"
+            />
+          </AppField>
+          <p class="field-help full-width">
+            合计字符上限不能小于单文档上限。敏感规则只用于阻止读取，不会替换或改写文档原文。
+          </p>
+          <div class="form-actions full-width">
+            <AppButton
+              type="submit"
+              :loading="saving"
+            >
+              保存文档解析限制
+            </AppButton>
           </div>
-          <span class="count-badge">{{ repositories.length }} 个</span>
-        </div>
+        </form>
+      </AppCard>
+
+      <AppCard
+        title="本地仓库"
+        description="添加时会确认 Git 根目录；扫描覆盖本地分支，不执行联网或写操作。"
+      >
+        <template #actions>
+          <AppBadge
+            tone="brand"
+            size="sm"
+          >
+            {{ repositories.length }} 个
+          </AppBadge>
+        </template>
         <form
           class="form-grid"
           @submit.prevent="submitRepository"
         >
-          <label class="form-field">
-            <span>显示别名</span>
+          <AppField
+            for="repository-alias"
+            label="显示别名"
+          >
             <input
+              id="repository-alias"
               v-model="repositoryForm.alias"
               type="text"
               maxlength="80"
               required
               placeholder="例如 实习项目"
             >
-          </label>
-          <label class="form-field path-field">
-            <span>仓库路径</span>
+          </AppField>
+          <AppField
+            for="repository-path"
+            label="仓库路径"
+            class="path-field"
+          >
             <input
+              id="repository-path"
               v-model="repositoryForm.path"
               type="text"
               required
               placeholder="选择或输入本地仓库目录"
             >
-          </label>
+          </AppField>
           <div class="form-actions inline-actions">
-            <button
-              class="secondary-button"
-              type="button"
-              @click="chooseRepository"
-            >
+            <AppButton @click="chooseRepository">
               选择目录
-            </button>
-            <button
-              class="primary-button"
+            </AppButton>
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               {{ repositoryForm.id ? '保存修改' : '添加仓库' }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               v-if="repositoryForm.id"
-              class="text-button"
-              type="button"
+              variant="text"
               @click="repositoryForm = { id: null, path: '', alias: '' }"
             >
               取消编辑
-            </button>
+            </AppButton>
           </div>
         </form>
         <div
@@ -435,83 +565,92 @@ onMounted(load)
               >
               {{ repository.enabled ? '启用' : '停用' }}
             </label>
-            <button
-              class="text-button"
-              type="button"
+            <AppButton
+              variant="text"
               @click="editRepository(repository)"
             >
               编辑
-            </button>
-            <button
-              class="text-button danger-text"
-              type="button"
+            </AppButton>
+            <AppButton
+              variant="text"
+              class="danger-text"
               @click="removeRepository(repository)"
             >
               移除
-            </button>
+            </AppButton>
           </article>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          尚未配置仓库。配置仓库和作者后即可扫描提交。
-        </p>
-      </section>
+          description="尚未配置仓库。配置仓库和作者后即可扫描提交。"
+        />
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>作者身份</h3>
-            <p>邮箱用于可靠匹配；用户名和别名用于补充识别 Git 中的名称变化。</p>
-          </div>
-          <span class="count-badge">{{ authors.length }} 个</span>
-        </div>
+      <AppCard
+        title="作者身份"
+        description="邮箱用于可靠匹配；用户名和别名用于补充识别 Git 中的名称变化。"
+      >
+        <template #actions>
+          <AppBadge
+            tone="brand"
+            size="sm"
+          >
+            {{ authors.length }} 个
+          </AppBadge>
+        </template>
         <form
           class="form-grid three-columns"
           @submit.prevent="submitAuthor"
         >
-          <label class="form-field">
-            <span>作者邮箱</span>
+          <AppField
+            for="author-email"
+            label="作者邮箱"
+          >
             <input
+              id="author-email"
               v-model="authorForm.email"
               type="email"
               required
               placeholder="you@example.com"
             >
-          </label>
-          <label class="form-field">
-            <span>用户名</span>
+          </AppField>
+          <AppField
+            for="author-username"
+            label="用户名"
+          >
             <input
+              id="author-username"
               v-model="authorForm.username"
               type="text"
               placeholder="Git 用户名（可选）"
             >
-          </label>
-          <label class="form-field">
-            <span>别名</span>
+          </AppField>
+          <AppField
+            for="author-aliases"
+            label="别名"
+          >
             <input
+              id="author-aliases"
               v-model="authorForm.aliases"
               type="text"
               placeholder="多个别名用逗号分隔"
             >
-          </label>
+          </AppField>
           <div class="form-actions full-width">
-            <button
-              class="primary-button"
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               {{ authorForm.id ? '保存作者' : '添加作者' }}
-            </button>
-            <button
+            </AppButton>
+            <AppButton
               v-if="authorForm.id"
-              class="text-button"
-              type="button"
+              variant="text"
               @click="authorForm = { id: null, email: '', username: '', aliases: '' }"
             >
               取消编辑
-            </button>
+            </AppButton>
           </div>
         </form>
         <div
@@ -527,29 +666,26 @@ onMounted(load)
               <strong>{{ author.email }}</strong>
               <span>{{ [author.username, ...author.aliases].filter(Boolean).join('、') || '未配置名称别名' }}</span>
             </div>
-            <button
-              class="text-button"
-              type="button"
+            <AppButton
+              variant="text"
               @click="editAuthor(author)"
             >
               编辑
-            </button>
-            <button
-              class="text-button danger-text"
-              type="button"
+            </AppButton>
+            <AppButton
+              variant="text"
+              class="danger-text"
               @click="removeAuthor(author)"
             >
               删除
-            </button>
+            </AppButton>
           </article>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          至少配置一个作者邮箱，避免把他人提交写入报告。
-        </p>
-      </section>
+          description="至少配置一个作者邮箱，避免把他人提交写入报告。"
+        />
+      </AppCard>
     </template>
   </div>
 </template>

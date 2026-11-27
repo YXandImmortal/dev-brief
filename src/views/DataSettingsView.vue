@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
 import { clearDiagnosticLogs, exportDiagnosticLogs, getDiagnosticLogs } from '../services/logService'
@@ -123,66 +128,67 @@ onMounted(async () => {
         </p><h2>本地数据安全</h2><p>业务数据保存在本机 SQLite，API Key 独立保存在 Windows 凭据管理器。</p>
       </div>
     </header>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
+      tone="success"
+      :message="successMessage"
+    />
 
-    <section class="settings-card">
-      <div class="card-heading">
-        <div><h3>数据位置</h3><p>数据库不放在任何用户 Git 仓库中。</p></div><span class="count-badge">本地 SQLite</span>
-      </div>
+    <AppCard
+      title="数据位置"
+      description="数据库不放在任何用户 Git 仓库中。"
+    >
+      <template #actions>
+        <AppBadge
+          tone="brand"
+          size="sm"
+        >
+          本地 SQLite
+        </AppBadge>
+      </template>
       <code class="database-path">{{ databasePath || '正在读取…' }}</code>
       <div class="data-facts">
         <span>版本化迁移</span><span>外键与事务</span><span>密钥不进入数据库</span>
       </div>
-    </section>
+    </AppCard>
 
-    <section class="settings-card">
-      <div class="card-heading">
-        <div><h3>备份数据库</h3><p>生成包含报告、设置、模板和提醒记录的 SQLite 备份，不包含 API Key。</p></div>
-      </div>
-      <button
-        class="primary-button"
-        type="button"
-        :disabled="busy"
+    <AppCard
+      title="备份数据库"
+      description="生成包含报告、设置、模板和提醒记录的 SQLite 备份，不包含 API Key。"
+    >
+      <AppButton
+        variant="primary"
+        :loading="busy"
         @click="backup"
       >
         {{ busy ? '正在处理…' : '选择位置并备份' }}
-      </button>
-    </section>
+      </AppButton>
+    </AppCard>
 
-    <section class="settings-card">
-      <div class="card-heading">
-        <div><h3>恢复数据库</h3><p>恢复前校验应用标识、备份版本和完整性，并自动保留当前数据安全备份。</p></div>
-      </div>
+    <AppCard
+      title="恢复数据库"
+      description="恢复前校验应用标识、备份版本和完整性，并自动保留当前数据安全备份。"
+    >
       <div class="form-actions">
-        <button
-          class="secondary-button"
-          type="button"
+        <AppButton
           :disabled="busy"
           @click="chooseBackup"
         >
           选择备份文件
-        </button>
-        <button
-          class="primary-button"
-          type="button"
-          :disabled="busy || !selectedBackup"
+        </AppButton>
+        <AppButton
+          variant="primary"
+          :loading="busy"
+          :disabled="!selectedBackup"
           @click="restore"
         >
           确认恢复
-        </button>
+        </AppButton>
       </div>
       <p
         v-if="selectedBackup"
@@ -193,49 +199,49 @@ onMounted(async () => {
       <p class="muted-text">
         恢复完成后页面会重新加载。备份和恢复过程均不会读取或导出 API Key。
       </p>
-    </section>
+    </AppCard>
 
-    <section class="settings-card diagnostics-card">
-      <div class="card-heading">
-        <div>
-          <h3>诊断日志</h3>
-          <p>记录模型状态、耗时和本地操作；不记录完整提示词、报告正文、代码片段或 API Key。</p>
-        </div>
-        <span class="count-badge">最近 {{ logs.length }} 条</span>
-      </div>
+    <AppCard
+      title="诊断日志"
+      description="记录模型状态、耗时和本地操作；不记录完整提示词、报告正文、代码片段或 API Key。"
+      class="diagnostics-card"
+    >
+      <template #actions>
+        <AppBadge
+          tone="brand"
+          size="sm"
+        >
+          最近 {{ logs.length }} 条
+        </AppBadge>
+      </template>
       <code class="database-path">{{ logPath || '正在读取日志位置…' }}</code>
       <div class="form-actions log-actions">
-        <button
-          class="secondary-button"
-          type="button"
-          :disabled="logsLoading || busy"
+        <AppButton
+          :loading="logsLoading"
+          :disabled="busy"
           @click="loadLogs"
         >
           {{ logsLoading ? '正在刷新…' : '刷新日志' }}
-        </button>
-        <button
-          class="secondary-button"
-          type="button"
+        </AppButton>
+        <AppButton
           :disabled="busy || !logs.length"
           @click="exportLogs"
         >
           导出最近 200 条
-        </button>
-        <button
-          class="danger-button"
-          type="button"
-          :disabled="busy || !logs.length"
+        </AppButton>
+        <AppButton
+          variant="danger"
+          :loading="busy"
+          :disabled="!logs.length"
           @click="clearLogs"
         >
           清空日志
-        </button>
+        </AppButton>
       </div>
-      <div
+      <AppEmptyState
         v-if="logsLoading"
-        class="empty-text"
-      >
-        正在读取本地诊断日志…
-      </div>
+        description="正在读取本地诊断日志…"
+      />
       <div
         v-else-if="logs.length"
         class="log-list"
@@ -257,12 +263,10 @@ onMounted(async () => {
           </details>
         </article>
       </div>
-      <p
+      <AppEmptyState
         v-else
-        class="empty-text"
-      >
-        暂无诊断日志。发起模型连接测试或生成报告后，可在这里查看请求指标。
-      </p>
-    </section>
+        description="暂无诊断日志。发起模型连接测试或生成报告后，可在这里查看请求指标。"
+      />
+    </AppCard>
   </div>
 </template>

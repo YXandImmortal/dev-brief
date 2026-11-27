@@ -1,5 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import AppAlert from './AppAlert.vue'
+import AppBadge from './AppBadge.vue'
+import AppButton from './AppButton.vue'
+import AppCard from './AppCard.vue'
+import AppEmptyState from './AppEmptyState.vue'
+import AppField from './AppField.vue'
 import { formatDateTime } from '../domain/date'
 import {
   CHANGE_KIND_LABELS,
@@ -123,54 +129,58 @@ function disabledReason(file: UncommittedFile): string | null {
 </script>
 
 <template>
-  <section class="settings-card uncommitted-picker">
-    <div class="card-heading">
-      <div>
-        <h3>未提交修改</h3>
-        <p>默认只发送所选文件的路径、状态和增删行数；代码片段默认不发送。</p>
-      </div>
-      <span class="count-badge">已选 {{ selectedFiles }} 个文件</span>
-    </div>
+  <AppCard
+    title="未提交修改"
+    description="默认只发送所选文件的路径、状态和增删行数；代码片段默认不发送。"
+    class="uncommitted-picker"
+  >
+    <template #actions>
+      <AppBadge
+        tone="brand"
+        size="sm"
+      >
+        已选 {{ selectedFiles }} 个文件
+      </AppBadge>
+    </template>
     <div class="uncommitted-policy">
       <span>片段 {{ totals.files }} / {{ policy.maxFiles }} 个文件</span>
       <span>{{ (totals.bytes / 1024).toFixed(1) }} / {{ policy.maxTotalKib }} KiB</span>
       <span>单文件不超过 {{ policy.maxFileKib }} KiB</span>
     </div>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="notice"
-      class="message success-message"
-      role="status"
-    >
-      {{ notice }}
-    </div>
+      tone="success"
+      :message="notice"
+    />
     <div
       v-for="item in repositories"
       :key="item.repositoryId"
       class="uncommitted-repository"
     >
-      <div
+      <AppAlert
         v-if="item.error"
-        class="message error-message"
-        role="alert"
+        tone="error"
       >
         <strong>{{ item.repositoryAlias }}：</strong>{{ item.error }}
-      </div>
+      </AppAlert>
       <template v-if="item.snapshot">
         <div class="uncommitted-repository-heading">
           <div>
             <h4>{{ item.snapshot.repositoryAlias }}</h4>
             <p>扫描于 {{ formatDateTime(item.snapshot.scannedAt) }}，代表当时的工作区快照。</p>
           </div>
-          <label class="test-status-field">
-            <span>测试状态</span>
+          <AppField
+            :for="`uncommitted-test-${item.snapshot.repositoryId}`"
+            label="测试状态"
+            class="test-status-field"
+          >
             <select
+              :id="`uncommitted-test-${item.snapshot.repositoryId}`"
               :value="item.snapshot.testStatus"
               :disabled="disabled || saving"
               @change="changeTestStatus(item.snapshot!, ($event.target as HTMLSelectElement).value as TestStatus)"
@@ -183,7 +193,7 @@ function disabledReason(file: UncommittedFile): string | null {
                 {{ label }}
               </option>
             </select>
-          </label>
+          </AppField>
         </div>
         <p
           v-if="item.snapshot.testStatus === 'passed'"
@@ -224,14 +234,14 @@ function disabledReason(file: UncommittedFile): string | null {
               v-if="!file.isSensitive && !file.isBinary && file.changeKind !== 'conflicted'"
               class="snippet-controls"
             >
-              <button
-                class="text-button"
-                type="button"
+              <AppButton
+                variant="text"
+                :loading="loadingIds.includes(file.id)"
                 :disabled="disabled || busy"
                 @click="loadSnippet(item.snapshot!, file)"
               >
                 {{ loadingIds.includes(file.id) ? '正在读取…' : file.snippet ? '重新读取片段' : '查看代码片段' }}
-              </button>
+              </AppButton>
               <label
                 v-if="file.snippet"
                 class="snippet-send-checkbox"
@@ -261,22 +271,18 @@ function disabledReason(file: UncommittedFile): string | null {
             </details>
           </article>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          本次扫描没有发现未提交修改。没有提交或修改不代表没有工作，仍可填写手工工作内容。
-        </p>
+          description="本次扫描没有发现未提交修改。没有提交或修改不代表没有工作，仍可填写手工工作内容。"
+        />
       </template>
     </div>
-    <div
+    <AppEmptyState
       v-if="!repositories.length"
-      class="empty-text"
-    >
-      尚未扫描未提交修改。扫描只读取工作区状态，不会暂存、提交或更改任何文件。
-    </div>
+      description="尚未扫描未提交修改。扫描只读取工作区状态，不会暂存、提交或更改任何文件。"
+    />
     <p class="field-help uncommitted-footnote">
       仅勾选文件不代表代码会发送；最终发送内容以生成前的完整提示词预览为准。
     </p>
-  </section>
+  </AppCard>
 </template>

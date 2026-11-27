@@ -1,6 +1,7 @@
 use crate::error::CommandError;
 use crate::git_service::{executable, run_git, run_git_bounded};
 use crate::models::{UncommittedRepositoryResult, UncommittedScanResult, UncommittedSnippet};
+use crate::path_security::is_sensitive_path;
 use crate::storage::uncommitted::NewUncommittedFile;
 use crate::storage::{now, Storage};
 use chrono::{Local, NaiveDate};
@@ -518,57 +519,6 @@ fn safe_relative_path(path: &str) -> Result<String, String> {
         return Err(format!("文件路径不安全：{path}"));
     }
     Ok(path.to_owned())
-}
-
-fn is_sensitive_path(path: &str) -> bool {
-    let lower = path.to_lowercase();
-    let filename = lower.rsplit('/').next().unwrap_or(&lower);
-    if filename.starts_with(".env")
-        || filename.contains("secret")
-        || filename.contains("credential")
-        || filename.contains("password")
-        || filename.contains("token")
-        || filename.contains("private_key")
-        || filename.contains("id_rsa")
-        || filename.contains("id_ed25519")
-        || filename.ends_with(".pem")
-        || filename.ends_with(".key")
-        || filename.ends_with(".p12")
-        || filename.ends_with(".pfx")
-        || filename.ends_with(".crt")
-        || filename.ends_with(".jks")
-        || filename.ends_with(".keystore")
-        || filename.ends_with(".kdbx")
-    {
-        return true;
-    }
-    if lower.split('/').any(|part| {
-        matches!(
-            part,
-            "node_modules"
-                | "dist"
-                | "target"
-                | "build"
-                | "coverage"
-                | "vendor"
-                | ".next"
-                | "out"
-                | ".git"
-        )
-    }) {
-        return true;
-    }
-    matches!(
-        filename,
-        "package-lock.json"
-            | "pnpm-lock.yaml"
-            | "cargo.lock"
-            | "yarn.lock"
-            | "composer.lock"
-            | "pipfile.lock"
-            | "gemfile.lock"
-            | "poetry.lock"
-    )
 }
 
 fn is_binary_extension(path: &str) -> bool {

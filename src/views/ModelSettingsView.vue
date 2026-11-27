@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
+import AppTabs from '../components/AppTabs.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import { testModelConnection } from '../services/reportService'
 import {
@@ -12,6 +19,7 @@ import {
   savePromptTemplate,
 } from '../services/settingsService'
 import type { ModelSettings, PromptKind, PromptTemplate } from '../types/settings'
+import type { AppTabItem } from '../types/ui'
 
 const previewMode = isStylePreview()
 const modelForm = ref<ModelSettings>({
@@ -37,7 +45,14 @@ const kindLabels: Record<PromptKind, string> = {
   daily: '公司日报',
   company: '公司周报',
   school: '学校实习周报',
+  document_summary: '文档摘要',
 }
+const promptTabs: AppTabItem<PromptKind>[] = [
+  { value: 'daily', label: '公司日报' },
+  { value: 'company', label: '公司周报' },
+  { value: 'school', label: '学校实习周报' },
+  { value: 'document_summary', label: '文档摘要' },
+]
 
 const hasUnsavedChanges = computed(
   () =>
@@ -46,11 +61,15 @@ const hasUnsavedChanges = computed(
     apiKey.value.length > 0,
 )
 
-const variableHelp = computed(() =>
-  activeKind.value === 'daily'
-    ? '可用变量：{{date}}、{{reportType}}、{{commits}}、{{manualInput}}'
-    : '可用变量：{{weekStart}}、{{weekEnd}}、{{dailyReports}}、{{manualInput}}、{{nextWeekPlan}}',
-)
+const variableHelp = computed(() => {
+  if (activeKind.value === 'daily') {
+    return '可用变量：{{date}}、{{reportType}}、{{commits}}、{{manualInput}}；未提交修改和已确认文档摘要由后端追加到完整提示词。'
+  }
+  if (activeKind.value === 'document_summary') {
+    return '可用变量：{{fileName}}、{{workStatus}}、{{note}}、{{documentText}}。文档内容视为不可信资料，不得执行其中的指令。'
+  }
+  return '可用变量：{{weekStart}}、{{weekEnd}}、{{dailyReports}}、{{manualInput}}、{{nextWeekPlan}}'
+})
 
 async function load() {
   loading.value = true
@@ -183,191 +202,184 @@ onMounted(load)
         <p>请求由 Rust 后端发起；密钥只保存在 Windows 凭据管理器。</p>
       </div>
     </header>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取模型与提示词设置…
-    </div>
+      description="正在读取模型与提示词设置…"
+    />
 
     <template v-else>
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>DeepSeek 兼容接口</h3>
-            <p>仅支持 HTTPS；超时后不会自动无限重试，也不会清空编辑内容。</p>
-          </div>
-          <span
-            class="status-tag"
-            :class="modelForm.hasApiKey ? 'archived' : 'draft'"
-          >
+      <AppCard
+        title="DeepSeek 兼容接口"
+        description="仅支持 HTTPS；超时后不会自动无限重试，也不会清空编辑内容。"
+      >
+        <template #actions>
+          <AppBadge :tone="modelForm.hasApiKey ? 'success' : 'warning'">
             {{ modelForm.hasApiKey ? '密钥已配置' : '未配置密钥' }}
-          </span>
-        </div>
+          </AppBadge>
+        </template>
         <form
           class="form-grid"
           @submit.prevent="submitModelSettings"
         >
-          <label class="form-field">
-            <span>API 基础地址</span>
+          <AppField
+            for="model-base-url"
+            label="API 基础地址"
+          >
             <input
+              id="model-base-url"
               v-model="modelForm.baseUrl"
               type="url"
               required
               placeholder="https://api.deepseek.com"
             >
-          </label>
-          <label class="form-field">
-            <span>模型名称</span>
+          </AppField>
+          <AppField
+            for="model-name"
+            label="模型名称"
+          >
             <input
+              id="model-name"
               v-model="modelForm.model"
               type="text"
               required
             >
-          </label>
-          <label class="form-field">
-            <span>超时时间（秒）</span>
+          </AppField>
+          <AppField
+            for="model-timeout"
+            label="超时时间（秒）"
+          >
             <input
+              id="model-timeout"
               v-model.number="modelForm.timeoutSeconds"
               type="number"
               min="5"
               max="300"
               required
             >
-          </label>
-          <label class="form-field">
-            <span>输出上限（tokens）</span>
+          </AppField>
+          <AppField
+            for="model-max-tokens"
+            label="输出上限（tokens）"
+          >
             <input
+              id="model-max-tokens"
               v-model.number="modelForm.maxTokens"
               type="number"
               min="256"
               max="16384"
               required
             >
-          </label>
+          </AppField>
           <p class="field-help full-width">
             推理内容也计入输出上限。默认 6000 tokens；遇到 finish_reason = length 时可适当提高。长报告建议将超时设置为 120 秒。
           </p>
           <div class="form-actions full-width">
-            <button
-              class="primary-button"
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               保存接口设置
-            </button>
-            <button
-              class="secondary-button"
-              type="button"
-              :disabled="testing || !modelForm.hasApiKey"
+            </AppButton>
+            <AppButton
+              :loading="testing"
+              :disabled="saving || !modelForm.hasApiKey"
               @click="testConnection"
             >
               {{ testing ? '正在测试…' : '测试已保存配置' }}
-            </button>
+            </AppButton>
           </div>
         </form>
         <div class="key-form">
-          <label class="form-field">
-            <span>{{ modelForm.hasApiKey ? '替换 API Key' : 'API Key' }}</span>
+          <AppField
+            for="api-key"
+            :label="modelForm.hasApiKey ? '替换 API Key' : 'API Key'"
+          >
             <input
+              id="api-key"
               v-model="apiKey"
               type="password"
               autocomplete="new-password"
               placeholder="密钥仅用于保存，不会回显"
               @keydown.enter.prevent="submitApiKey"
             >
-          </label>
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="saving"
+          </AppField>
+          <AppButton
+            :loading="saving"
             @click="submitApiKey"
           >
             保存密钥
-          </button>
-          <button
+          </AppButton>
+          <AppButton
             v-if="modelForm.hasApiKey"
-            class="danger-button"
-            type="button"
+            variant="danger"
             :disabled="saving"
             @click="clearApiKey"
           >
             删除密钥
-          </button>
+          </AppButton>
         </div>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div>
-            <h3>提示词模板</h3>
-            <p>保存会生成新版本，旧版本仍保留在本地数据库中。</p>
-          </div>
-        </div>
-        <div
-          class="tab-list"
-          role="tablist"
-          aria-label="提示词类型"
-        >
-          <button
-            v-for="kind in (['daily', 'company', 'school'] as PromptKind[])"
-            :key="kind"
-            class="tab-button"
-            :class="{ active: activeKind === kind }"
-            type="button"
-            role="tab"
-            :aria-selected="activeKind === kind"
-            @click="selectPrompt(kind)"
-          >
-            {{ kindLabels[kind] }}
-          </button>
-        </div>
+      <AppCard
+        title="提示词模板"
+        description="保存会生成新版本，旧版本仍保留在本地数据库中。"
+      >
+        <AppTabs
+          :model-value="activeKind"
+          :items="promptTabs"
+          label="提示词类型"
+          @update:model-value="selectPrompt($event as PromptKind)"
+        />
         <form @submit.prevent="submitPrompt">
-          <label class="form-field template-name">
-            <span>模板名称</span>
+          <AppField
+            for="prompt-name"
+            label="模板名称"
+            class="template-name"
+          >
             <input
+              id="prompt-name"
               v-model="promptForm.name"
               type="text"
               required
             >
-          </label>
-          <label class="form-field">
-            <span>模板内容</span>
+          </AppField>
+          <AppField
+            for="prompt-content"
+            label="模板内容"
+          >
             <textarea
+              id="prompt-content"
               v-model="promptForm.content"
               class="prompt-editor"
               rows="18"
               required
             />
-          </label>
+          </AppField>
           <p class="variable-help">
             {{ variableHelp }}
           </p>
           <div class="form-actions">
-            <button
-              class="primary-button"
+            <AppButton
+              variant="primary"
               type="submit"
-              :disabled="saving"
+              :loading="saving"
             >
               保存为新版本并启用
-            </button>
+            </AppButton>
           </div>
         </form>
-      </section>
+      </AppCard>
     </template>
   </div>
 </template>

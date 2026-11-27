@@ -56,7 +56,7 @@ export interface ModelSettingsInput {
   maxTokens: number
 }
 
-export type PromptKind = 'daily' | 'company' | 'school'
+export type PromptKind = 'daily' | 'company' | 'school' | 'document_summary'
 
 export interface PromptTemplate {
   id: number

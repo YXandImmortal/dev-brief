@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import AppAlert from './AppAlert.vue'
+import AppBadge from './AppBadge.vue'
+import AppCard from './AppCard.vue'
+import AppEmptyState from './AppEmptyState.vue'
 import { formatDateTime } from '../domain/date'
 import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
 
@@ -29,33 +33,36 @@ function toggle(commitId: number, checked: boolean) {
 </script>
 
 <template>
-  <section class="settings-card commit-picker">
-    <div class="card-heading">
-      <div>
-        <h3>当天 Git 提交</h3>
-        <p>按本机日期和提交者时间统计本地分支；只有勾选的提交会发送给模型。</p>
-      </div>
-      <span class="count-badge">已选 {{ selectedIds.length }} / {{ commits.length }}</span>
-    </div>
+  <AppCard
+    title="当天 Git 提交"
+    description="按本机日期和提交者时间统计本地分支；只有勾选的提交会发送给模型。"
+    class="commit-picker"
+  >
+    <template #actions>
+      <AppBadge
+        tone="brand"
+        size="sm"
+      >
+        已选 {{ selectedIds.length }} / {{ commits.length }}
+      </AppBadge>
+    </template>
 
     <div
       v-if="repositories.some((item) => item.error)"
       class="scan-errors"
     >
-      <div
+      <AppAlert
         v-for="item in repositories.filter((entry) => entry.error)"
         :key="item.repositoryId"
-        class="message error-message"
+        tone="error"
       >
         <strong>{{ item.repositoryAlias }}：</strong>{{ item.error }}
-      </div>
+      </AppAlert>
     </div>
-    <div
+    <AppEmptyState
       v-if="scanning"
-      class="empty-text"
-    >
-      正在扫描配置仓库，请稍候…
-    </div>
+      description="正在扫描配置仓库，请稍候…"
+    />
     <template v-else-if="groups.length">
       <div
         v-for="group in groups"
@@ -96,11 +103,9 @@ function toggle(commitId: number, checked: boolean) {
         </label>
       </div>
     </template>
-    <div
+    <AppEmptyState
       v-else
-      class="empty-text"
-    >
-      当前没有已扫描提交。空提交日属于正常情况，不代表没有工作，可仅依据手工描述生成日报。
-    </div>
-  </section>
+      description="当前没有已扫描提交。空提交日属于正常情况，不代表没有工作，可仅依据手工描述生成日报。"
+    />
+  </AppCard>
 </template>

@@ -135,6 +135,8 @@ pub struct GenerateDailyInput {
     pub commit_ids: Vec<i64>,
     #[serde(default)]
     pub uncommitted: Vec<UncommittedSelectionInput>,
+    #[serde(default)]
+    pub document_summary_ids: Vec<i64>,
     pub allow_overwrite: bool,
 }
 
@@ -410,4 +412,152 @@ impl UncommittedPolicy {
     pub fn max_total_bytes(&self) -> usize {
         self.max_total_kib.saturating_mul(1024)
     }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentPolicy {
+    pub max_documents: usize,
+    pub max_file_kib: usize,
+    pub max_document_chars: usize,
+    pub max_total_chars: usize,
+    pub sensitive_patterns: Vec<String>,
+}
+
+impl Default for DocumentPolicy {
+    fn default() -> Self {
+        Self {
+            max_documents: 10,
+            max_file_kib: 2048,
+            max_document_chars: 50_000,
+            max_total_chars: 100_000,
+            sensitive_patterns: Vec::new(),
+        }
+    }
+}
+
+impl DocumentPolicy {
+    pub fn max_file_bytes(&self) -> usize {
+        self.max_file_kib.saturating_mul(1024)
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentSummary {
+    pub id: i64,
+    pub document_id: i64,
+    pub snapshot_id: i64,
+    pub version: i64,
+    pub summary_text: String,
+    pub model_raw_output: Option<String>,
+    pub model_name: Option<String>,
+    pub prompt_snapshot: Option<String>,
+    pub input_materials: String,
+    pub model_generated_at: Option<String>,
+    pub work_status: String,
+    pub note: String,
+    pub status: String,
+    pub is_current: bool,
+    pub is_selected: bool,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentSnapshot {
+    pub id: i64,
+    pub document_id: i64,
+    pub content_hash: String,
+    pub extracted_text: Option<String>,
+    pub char_count: usize,
+    pub size_bytes: u64,
+    pub parser_name: String,
+    pub parser_version: String,
+    pub parse_status: String,
+    pub parse_error: Option<String>,
+    pub scanned_at: String,
+    pub is_current: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentItem {
+    pub id: i64,
+    pub path: String,
+    pub file_name: String,
+    pub extension: String,
+    pub work_status: String,
+    pub note: String,
+    pub removed: bool,
+    pub created_at: String,
+    pub updated_at: String,
+    pub snapshot: Option<DocumentSnapshot>,
+    pub summary: Option<DocumentSummary>,
+    pub daily_report_ids: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentDetail {
+    pub document: DocumentItem,
+    pub snapshots: Vec<DocumentSnapshot>,
+    pub summaries: Vec<DocumentSummary>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentImportItem {
+    pub path: String,
+    pub file_name: String,
+    pub document: Option<DocumentItem>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentImportResult {
+    pub items: Vec<DocumentImportItem>,
+    pub imported_count: usize,
+    pub failed_count: usize,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateDocumentStatusInput {
+    pub document_id: i64,
+    pub work_status: String,
+    pub note: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveDocumentSummaryInput {
+    pub summary_id: i64,
+    pub summary_text: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfirmDocumentSummaryInput {
+    pub summary_id: i64,
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DocumentSource {
+    pub summary_id: i64,
+    pub document_id: i64,
+    pub snapshot_id: i64,
+    pub summary_version: i64,
+    pub file_name: String,
+    pub work_status: String,
+    pub note: String,
+    pub summary_text: String,
+    pub content_hash: String,
+    pub parser_name: String,
+    pub parser_version: String,
+    pub is_current: bool,
 }

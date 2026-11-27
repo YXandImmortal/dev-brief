@@ -594,6 +594,7 @@ mod tests {
                 content: "进行中的修改".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![selection.clone()],
+                document_summary_ids: vec![],
             })
             .unwrap();
         let files = storage.daily_uncommitted_files(report.id).unwrap();
@@ -610,6 +611,7 @@ mod tests {
                 input_materials: "{}".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![selection],
+                document_summary_ids: vec![],
             })
             .unwrap();
         assert_eq!(storage.daily_uncommitted_files(report.id).unwrap().len(), 1);

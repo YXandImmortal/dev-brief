@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
+import AppTabs from '../components/AppTabs.vue'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
@@ -24,6 +31,7 @@ import type {
   WeeklyKind,
   WeeklyReport,
 } from '../types/weekly'
+import type { AppTabItem } from '../types/ui'
 
 const route = useRoute()
 const previewMode = isStylePreview()
@@ -52,6 +60,10 @@ let acceptsEdits = false
 let editRevision = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
 
+const weeklyTabs: AppTabItem[] = [
+  { value: 'company', label: '公司周报' },
+  { value: 'school', label: '学校周报' },
+]
 const kindLabel = computed(() => (kind.value === 'company' ? '公司周报' : '学校实习周报'))
 const canArchive = computed(
   () =>
@@ -316,74 +328,56 @@ onMounted(() => {
         <h2>{{ kindLabel }}</h2>
         <p>仅使用选定且已归档的日报，公司周报和学校周报独立保存。</p>
       </div>
-      <div
-        class="tab-list"
-        role="tablist"
-        aria-label="周报类型"
-      >
-        <button
-          class="tab-button"
-          :class="{ active: kind === 'company' }"
-          type="button"
-          :disabled="saving || generating"
-          @click="changeKind('company')"
-        >
-          公司周报
-        </button>
-        <button
-          class="tab-button"
-          :class="{ active: kind === 'school' }"
-          type="button"
-          :disabled="saving || generating"
-          @click="changeKind('school')"
-        >
-          学校周报
-        </button>
-      </div>
+      <AppTabs
+        :model-value="kind"
+        :items="weeklyTabs"
+        label="周报类型"
+        :disabled="saving || generating"
+        @update:model-value="changeKind($event as WeeklyKind)"
+      />
     </header>
 
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取周报及来源覆盖情况…
-    </div>
+      description="正在读取周报及来源覆盖情况…"
+    />
 
     <template v-else>
-      <section class="settings-card">
+      <AppCard>
         <div class="card-heading">
-          <label class="form-field week-field">
-            <span>选择报告周（自动对齐周一）</span>
+          <AppField
+            for="week-start"
+            label="选择报告周（自动对齐周一）"
+            class="week-field"
+          >
             <input
+              id="week-start"
               v-model="weekStart"
               type="date"
               :disabled="saving || generating"
               @change="changeWeek"
             >
-          </label>
+          </AppField>
           <div class="header-actions">
-            <span
+            <AppBadge
               v-if="report?.stale"
-              class="status-tag draft"
-            >源日报已变化</span>
-            <span
-              class="status-tag"
-              :class="report?.status"
-            >{{ report?.status === 'archived' ? '已归档' : '草稿' }}</span>
+              tone="warning"
+            >
+              源日报已变化
+            </AppBadge>
+            <AppBadge :tone="report?.status === 'archived' ? 'success' : 'warning'">
+              {{ report?.status === 'archived' ? '已归档' : '草稿' }}
+            </AppBadge>
           </div>
         </div>
         <p class="muted-text">
@@ -414,108 +408,107 @@ onMounted(() => {
             >休息日</small>
           </label>
         </div>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
+      <AppCard>
         <div class="weekly-input-grid">
-          <label class="form-field">
-            <span>本周补充（会议、联调、学习、问题处理等）</span>
+          <AppField
+            for="weekly-manual-input"
+            label="本周补充（会议、联调、学习、问题处理等）"
+          >
             <textarea
+              id="weekly-manual-input"
               v-model="manualInput"
               rows="4"
               :disabled="generating"
               placeholder="补充日报未覆盖的事实。"
             />
-          </label>
-          <label class="form-field weekly-plan">
-            <span>下周计划（仅采用手工输入）</span>
+          </AppField>
+          <AppField
+            for="next-week-plan"
+            label="下周计划（仅采用手工输入）"
+            class="weekly-plan"
+          >
             <textarea
+              id="next-week-plan"
               v-model="nextWeekPlan"
               rows="4"
               :disabled="generating"
               placeholder="填写实际计划；留空时模型不得自行编造。"
             />
-          </label>
+          </AppField>
         </div>
         <div class="generation-bar">
           <p>发送前可检查所选日报、补充内容、计划和模板。</p>
-          <button
-            class="primary-button"
-            type="button"
+          <AppButton
+            variant="primary"
             :disabled="generating || saving"
             @click="openPreview"
           >
             预览并生成{{ kindLabel }}
-          </button>
+          </AppButton>
         </div>
-        <label class="form-field">
-          <span>周报草稿</span>
+        <AppField
+          for="weekly-content"
+          label="周报草稿"
+        >
           <textarea
+            id="weekly-content"
             v-model="content"
             class="report-editor"
             rows="14"
             :disabled="generating"
             placeholder="可手工填写或生成周报草稿。"
           />
-        </label>
+        </AppField>
         <div class="editor-footer">
           <span class="save-state">{{ saving ? '正在保存…' : dirty ? '有未保存修改' : saved ? (previewMode ? '已更新内存预览' : '已保存到本地 SQLite') : '编辑后自动保存' }}</span>
           <div class="header-actions">
-            <button
-              class="secondary-button"
-              type="button"
+            <AppButton
               :disabled="!content.trim()"
               @click="copyWeekly"
             >
               复制
-            </button>
-            <button
-              class="secondary-button"
-              type="button"
+            </AppButton>
+            <AppButton
               :disabled="!content.trim()"
               @click="exportWeekly('txt')"
             >
               导出 TXT
-            </button>
-            <button
-              class="secondary-button"
-              type="button"
+            </AppButton>
+            <AppButton
               :disabled="!content.trim()"
               @click="exportWeekly('md')"
             >
               导出 MD
-            </button>
-            <button
-              class="secondary-button"
-              type="button"
+            </AppButton>
+            <AppButton
               :disabled="!report"
               @click="openVersions"
             >
               历史版本
-            </button>
-            <button
-              class="secondary-button"
-              type="button"
-              :disabled="!dirty || saving"
+            </AppButton>
+            <AppButton
+              :disabled="!dirty"
+              :loading="saving"
               @click="persistWeekly"
             >
               立即保存
-            </button>
-            <button
-              class="primary-button"
-              type="button"
+            </AppButton>
+            <AppButton
+              variant="primary"
               :disabled="!canArchive"
+              :loading="archiving"
               @click="archive"
             >
               {{ archiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
-            </button>
+            </AppButton>
           </div>
         </div>
-      </section>
+      </AppCard>
 
-      <section
+      <AppCard
         v-if="report && (report.modelRawOutput || report.inputMaterials !== '{}')"
-        class="settings-card"
       >
         <details>
           <summary class="trace-summary">
@@ -526,12 +519,12 @@ onMounted(() => {
           <h4>发送材料</h4>
           <pre class="prompt-preview">{{ report.inputMaterials }}</pre>
         </details>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>周报历史</h3><p>点击记录可回到对应类型和报告周。</p></div>
-        </div>
+      <AppCard
+        title="周报历史"
+        description="点击记录可回到对应类型和报告周。"
+      >
         <div
           v-if="history.length"
           class="record-list"
@@ -552,13 +545,11 @@ onMounted(() => {
             <time>{{ formatDateTime(item.updatedAt) }}</time>
           </button>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          暂无周报记录。
-        </p>
-      </section>
+          description="暂无周报记录。"
+        />
+      </AppCard>
     </template>
 
     <AppModal
@@ -577,22 +568,19 @@ onMounted(() => {
         </details>
       </template>
       <template #actions>
-        <button
-          class="secondary-button"
-          type="button"
+        <AppButton
           :disabled="generating"
           @click="previewOpen = false"
         >
           取消
-        </button>
-        <button
-          class="primary-button"
-          type="button"
-          :disabled="generating"
+        </AppButton>
+        <AppButton
+          variant="primary"
+          :loading="generating"
           @click="generate"
         >
           {{ generating ? '正在生成…' : '确认生成草稿' }}
-        </button>
+        </AppButton>
       </template>
     </AppModal>
 
@@ -612,23 +600,20 @@ onMounted(() => {
           class="version-item"
         >
           <div>
-            <time>{{ formatDateTime(version.createdAt) }}</time><button
-              class="text-button"
-              type="button"
+            <time>{{ formatDateTime(version.createdAt) }}</time><AppButton
+              variant="text"
               @click="restoreVersion(version)"
             >
               恢复到编辑器
-            </button>
+            </AppButton>
           </div>
           <pre>{{ version.content }}</pre>
         </article>
       </div>
-      <p
+      <AppEmptyState
         v-else
-        class="empty-text"
-      >
-        暂无重新生成前保存的旧稿。
-      </p>
+        description="暂无重新生成前保存的旧稿。"
+      />
     </AppModal>
   </div>
 </template>

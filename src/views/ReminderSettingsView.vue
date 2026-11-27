@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
@@ -124,64 +129,56 @@ onMounted(load)
         </p><h2>提醒与 Windows 行为</h2><p>三类规则独立计算和去重；完全退出后不再提供本地通知。</p>
       </div>
     </header>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取提醒规则…
-    </div>
+      description="正在读取提醒规则…"
+    />
 
     <template v-else>
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>常驻与启动</h3><p>关闭主窗口会最小化到托盘，托盘菜单提供“退出 DevBrief”。</p></div>
-        </div>
+      <AppCard
+        title="常驻与启动"
+        description="关闭主窗口会最小化到托盘，托盘菜单提供“退出 DevBrief”。"
+      >
         <label class="checkbox-field"><input
           type="checkbox"
           :checked="autostart"
           @change="toggleAutostart"
         >开机时以当前用户启动 DevBrief</label>
         <div class="form-actions">
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="testing"
+          <AppButton
+            :loading="testing"
             @click="testNotification"
           >
             {{ testing ? '正在发送…' : '发送测试通知' }}
-          </button>
+          </AppButton>
         </div>
         <p class="muted-text">
           休眠、睡眠或应用未运行造成的当天/当周错过提醒，将在下次检查时按补提醒规则处理。
         </p>
-      </section>
+      </AppCard>
 
-      <section
+      <AppCard
         v-for="rule in rules"
         :key="rule.kind"
-        class="settings-card"
+        :title="kindLabels[rule.kind]"
+        :description="rule.kind === 'daily' ? '按工作日和下班时间提前提醒。' : '按独立每周截止日和提前量提醒。'"
       >
-        <div class="card-heading">
-          <div><h3>{{ kindLabels[rule.kind] }}</h3><p>{{ rule.kind === 'daily' ? '按工作日和下班时间提前提醒。' : '按独立每周截止日和提前量提醒。' }}</p></div>
+        <template #actions>
           <label class="switch-label"><input
             v-model="rule.enabled"
             type="checkbox"
           >{{ rule.enabled ? '启用' : '停用' }}</label>
-        </div>
+        </template>
         <div class="reminder-form">
           <div
             v-if="rule.kind === 'daily'"
@@ -193,52 +190,69 @@ onMounted(load)
               to="/workdays"
             >管理统一工作日</RouterLink>
           </div>
-          <label
+          <AppField
             v-else
-            class="form-field"
+            :for="`${rule.kind}-weekday`"
+            label="每周截止日"
           >
-            <span>每周截止日</span>
-            <select v-model.number="rule.weekdays[0]">
+            <select
+              :id="`${rule.kind}-weekday`"
+              v-model.number="rule.weekdays[0]"
+            >
               <option
                 v-for="(_, index) in weekdayNames"
                 :key="index"
                 :value="index + 1"
-              >{{ weekdayNames[index] }}</option>
+              >
+                {{ weekdayNames[index] }}
+              </option>
             </select>
-          </label>
-          <label class="form-field"><span>{{ rule.kind === 'daily' ? '下班时间' : '截止时间' }}</span><input
-            v-model="rule.timeOfDay"
-            type="time"
-            required
-          ></label>
-          <label class="form-field"><span>提前量（分钟）</span><input
-            v-model.number="rule.advanceMinutes"
-            type="number"
-            min="0"
-            max="1440"
-            required
-          ></label>
+          </AppField>
+          <AppField
+            :for="`${rule.kind}-time`"
+            :label="rule.kind === 'daily' ? '下班时间' : '截止时间'"
+          >
+            <input
+              :id="`${rule.kind}-time`"
+              v-model="rule.timeOfDay"
+              type="time"
+              required
+            >
+          </AppField>
+          <AppField
+            :for="`${rule.kind}-advance`"
+            label="提前量（分钟）"
+          >
+            <input
+              :id="`${rule.kind}-advance`"
+              v-model.number="rule.advanceMinutes"
+              type="number"
+              min="0"
+              max="1440"
+              required
+            >
+          </AppField>
           <label class="checkbox-field"><input
             v-model="rule.catchUp"
             type="checkbox"
           >允许启动或唤醒后的补提醒</label>
         </div>
         <div class="form-actions">
-          <button
-            class="primary-button"
-            type="button"
-            :disabled="savingKind !== null"
+          <AppButton
+            variant="primary"
+            :loading="savingKind === rule.kind"
+            :disabled="savingKind !== null && savingKind !== rule.kind"
             @click="save(rule)"
           >
             {{ savingKind === rule.kind ? '保存中…' : `保存${kindLabels[rule.kind]}` }}
-          </button>
+          </AppButton>
         </div>
-      </section>
+      </AppCard>
 
-      <section class="settings-card">
-        <div class="card-heading">
-          <div><h3>最近提醒记录</h3><p>计划触发时间去重；已归档、关闭补提醒等情况也会留下跳过记录。</p></div>
-        </div>
+      <AppCard
+        title="最近提醒记录"
+        description="计划触发时间去重；已归档、关闭补提醒等情况也会留下跳过记录。"
+      >
         <div
           v-if="logs.length"
           class="record-list"
@@ -254,13 +268,11 @@ onMounted(load)
             <time class="muted-text">{{ formatDateTime(log.createdAt) }}</time>
           </div>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
-        >
-          暂无提醒记录。
-        </p>
-      </section>
+          description="暂无提醒记录。"
+        />
+      </AppCard>
     </template>
   </div>
 </template>

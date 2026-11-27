@@ -1,9 +1,9 @@
 use super::{now, Storage};
 use crate::error::CommandError;
 use crate::models::{
-    AuthorIdentity, AuthorIdentityInput, GitSettingsInput, ModelSettings, ModelSettingsInput,
-    PromptTemplate, PromptTemplateInput, ReminderRule, ReminderRuleInput, Repository,
-    RepositoryInput, UncommittedPolicy,
+    AuthorIdentity, AuthorIdentityInput, DocumentPolicy, GitSettingsInput, ModelSettings,
+    ModelSettingsInput, PromptTemplate, PromptTemplateInput, ReminderRule, ReminderRuleInput,
+    Repository, RepositoryInput, UncommittedPolicy,
 };
 use chrono::NaiveTime;
 use rusqlite::{params, OptionalExtension, Row};
@@ -244,6 +244,77 @@ impl Storage {
         Ok(())
     }
 
+    pub fn document_policy(&self) -> Result<DocumentPolicy, CommandError> {
+        let sensitive_patterns = self
+            .get_setting("document_sensitive_patterns")?
+            .and_then(|value| serde_json::from_str::<Vec<String>>(&value).ok())
+            .unwrap_or_default();
+        Ok(DocumentPolicy {
+            max_documents: self.setting_u64("document_max_documents", 10)? as usize,
+            max_file_kib: self.setting_u64("document_max_file_kib", 2048)? as usize,
+            max_document_chars: self.setting_u64("document_max_document_chars", 50_000)? as usize,
+            max_total_chars: self.setting_u64("document_max_total_chars", 100_000)? as usize,
+            sensitive_patterns,
+        })
+    }
+
+    pub fn save_document_policy(&self, input: DocumentPolicy) -> Result<(), CommandError> {
+        if !(1..=50).contains(&input.max_documents) {
+            return Err(CommandError::invalid_input(
+                "文档数量上限应设置为 1 至 50 个。",
+            ));
+        }
+        if !(1..=10_240).contains(&input.max_file_kib) {
+            return Err(CommandError::invalid_input(
+                "单文件大小上限应设置为 1 至 10240 KiB。",
+            ));
+        }
+        if !(100..=200_000).contains(&input.max_document_chars) {
+            return Err(CommandError::invalid_input(
+                "单文档字符上限应设置为 100 至 200000。",
+            ));
+        }
+        if !(100..=500_000).contains(&input.max_total_chars)
+            || input.max_total_chars < input.max_document_chars
+        {
+            return Err(CommandError::invalid_input(
+                "合计字符上限应为 100 至 500000，且不能小于单文档上限。",
+            ));
+        }
+        if input.sensitive_patterns.len() > 50
+            || input.sensitive_patterns.iter().any(|pattern| {
+                pattern.trim().is_empty()
+                    || pattern.chars().count() > 100
+                    || pattern.chars().any(char::is_control)
+            })
+        {
+            return Err(CommandError::invalid_input(
+                "敏感路径规则最多 50 条，每条应为 1 至 100 个非控制字符。",
+            ));
+        }
+        let mut seen = HashSet::new();
+        let patterns = input
+            .sensitive_patterns
+            .iter()
+            .map(|pattern| pattern.trim().to_lowercase())
+            .filter(|pattern| seen.insert(pattern.clone()))
+            .collect::<Vec<_>>();
+        let patterns = serde_json::to_string(&patterns)
+            .map_err(|_| CommandError::invalid_input("敏感路径规则格式不正确。"))?;
+        self.set_setting("document_max_documents", &input.max_documents.to_string())?;
+        self.set_setting("document_max_file_kib", &input.max_file_kib.to_string())?;
+        self.set_setting(
+            "document_max_document_chars",
+            &input.max_document_chars.to_string(),
+        )?;
+        self.set_setting(
+            "document_max_total_chars",
+            &input.max_total_chars.to_string(),
+        )?;
+        self.set_setting("document_sensitive_patterns", &patterns)?;
+        Ok(())
+    }
+
     pub fn model_settings(&self, has_api_key: bool) -> Result<ModelSettings, CommandError> {
         Ok(ModelSettings {
             base_url: self
@@ -290,7 +361,7 @@ impl Storage {
     }
 
     pub fn active_prompt(&self, kind: &str) -> Result<PromptTemplate, CommandError> {
-        validate_report_kind(kind)?;
+        validate_prompt_kind(kind)?;
         let connection = self.lock_connection()?;
         let mut statement = connection.prepare(
             "SELECT id, kind, name, content, version, active, created_at, updated_at
@@ -306,7 +377,7 @@ impl Storage {
         &self,
         input: PromptTemplateInput,
     ) -> Result<PromptTemplate, CommandError> {
-        validate_report_kind(&input.kind)?;
+        validate_prompt_kind(&input.kind)?;
         if input.name.trim().is_empty() || input.content.trim().is_empty() {
             return Err(CommandError::invalid_input("模板名称和内容不能为空。"));
         }
@@ -484,6 +555,14 @@ fn collect_rows<T>(
 ) -> Result<Vec<T>, CommandError> {
     rows.collect::<Result<Vec<_>, _>>()
         .map_err(CommandError::from)
+}
+
+pub(crate) fn validate_prompt_kind(kind: &str) -> Result<(), CommandError> {
+    if matches!(kind, "daily" | "company" | "school" | "document_summary") {
+        Ok(())
+    } else {
+        Err(CommandError::invalid_input("提示词模板类型不正确。"))
+    }
 }
 
 pub(crate) fn validate_report_kind(kind: &str) -> Result<(), CommandError> {

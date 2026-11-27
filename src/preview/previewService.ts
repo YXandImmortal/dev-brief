@@ -14,6 +14,7 @@ import type {
 } from '../types/settings'
 import type { GenerateWeeklyInput, SaveWeeklyReportInput, WeeklyCoverageDay, WeeklyReport } from '../types/weekly'
 import { createPreviewState } from './fixtures'
+import type { DocumentItem, DocumentPolicy, DocumentSource, DocumentSummary, SaveDocumentSummaryInput, UpdateDocumentStatusInput } from '../types/document'
 import { getPreviewScenario } from './mode'
 
 const state = createPreviewState(getPreviewScenario())
@@ -162,6 +163,134 @@ function selectedUncommitted(input: Pick<GenerateDailyInput, 'reportDate' | 'unc
   }).filter((repository) => repository.files.length)
 }
 
+function documentSource(summary: DocumentSummary): DocumentSource {
+  const document = state.documents.find((item) => item.id === summary.documentId)
+  const snapshot = state.documentSnapshots.find((item) => item.id === summary.snapshotId)
+  if (!document || !snapshot) fail('not_found', '预览文档来源不存在。')
+  return {
+    summaryId: summary.id,
+    documentId: summary.documentId,
+    snapshotId: summary.snapshotId,
+    summaryVersion: summary.version,
+    fileName: document.fileName,
+    workStatus: summary.workStatus,
+    note: summary.note,
+    summaryText: summary.summaryText,
+    contentHash: snapshot.contentHash,
+    parserName: snapshot.parserName,
+    parserVersion: snapshot.parserVersion,
+    isCurrent: document.summary?.id === summary.id && document.snapshot?.id === snapshot.id,
+  }
+}
+
+function selectedDocuments(ids: number[] = []): DocumentSource[] {
+  return ids.map((id) => {
+    const summary = state.documentSummaries.find((item) => item.id === id)
+    const document = state.documents.find((item) => item.id === summary?.documentId)
+    if (!summary || !document || document.removed || document.summary?.id !== id || summary.status !== 'confirmed') {
+      fail('invalid_input', '文档摘要未确认、已过期或已移除，请重新选择。')
+    }
+    return documentSource(summary)
+  })
+}
+
+function syncDocument(document: DocumentItem): DocumentItem {
+  const index = state.documents.findIndex((item) => item.id === document.id)
+  if (index >= 0) state.documents[index] = document
+  if (document.snapshot) {
+    const snapshotIndex = state.documentSnapshots.findIndex((item) => item.id === document.snapshot!.id)
+    if (snapshotIndex >= 0) state.documentSnapshots[snapshotIndex] = document.snapshot
+    else state.documentSnapshots.push(document.snapshot)
+  }
+  if (document.summary) {
+    const summaryIndex = state.documentSummaries.findIndex((item) => item.id === document.summary!.id)
+    if (summaryIndex >= 0) state.documentSummaries[summaryIndex] = document.summary
+    else state.documentSummaries.push(document.summary)
+  }
+  return document
+}
+
+function newSummaryVersion(document: DocumentItem, text: string): DocumentItem {
+  const snapshot = document.snapshot
+  if (!snapshot) fail('invalid_input', '请先解析文档。')
+  state.documentSummaries.filter((item) => item.documentId === document.id).forEach((item) => {
+    item.isCurrent = false
+    item.isSelected = false
+  })
+  const previous = document.summary
+  const version = Math.max(0, ...state.documentSummaries.filter((item) => item.snapshotId === snapshot.id).map((item) => item.version)) + 1
+  const summary: DocumentSummary = {
+    id: nextId(state.documentSummaries),
+    documentId: document.id,
+    snapshotId: snapshot.id,
+    version,
+    summaryText: text,
+    modelRawOutput: previous?.modelRawOutput || null,
+    modelName: previous?.modelName || state.model.model,
+    promptSnapshot: previous?.promptSnapshot || null,
+    inputMaterials: previous?.inputMaterials || '{}',
+    modelGeneratedAt: previous?.modelGeneratedAt || null,
+    workStatus: document.workStatus,
+    note: document.note,
+    status: 'draft',
+    isCurrent: true,
+    isSelected: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  }
+  state.documentSummaries.push(summary)
+  document.summary = summary
+  return syncDocument(document)
+}
+
+function saveSummary(input: SaveDocumentSummaryInput): DocumentItem {
+  const document = state.documents.find((item) => item.summary?.id === input.summaryId)
+  if (!document?.summary) fail('invalid_input', '该摘要已不是当前版本，请刷新后编辑。')
+  const linked = Object.values(state.dailyDocumentLinks).some((ids) => ids.includes(input.summaryId))
+  if (linked) return clone(newSummaryVersion(document, input.summaryText))
+  document.summary.summaryText = input.summaryText
+  document.summary.status = 'draft'
+  document.summary.isSelected = false
+  document.summary.updatedAt = new Date().toISOString()
+  return clone(syncDocument(document))
+}
+
+function updateStatus(input: UpdateDocumentStatusInput): DocumentItem {
+  const document = state.documents.find((item) => item.id === input.documentId)
+  if (!document) fail('not_found', '未找到预览文档。')
+  document.workStatus = input.workStatus
+  document.note = input.note
+  document.updatedAt = new Date().toISOString()
+  if (document.summary) {
+    const linked = Object.values(state.dailyDocumentLinks).some((ids) => ids.includes(document.summary!.id))
+    if (linked) return clone(newSummaryVersion(document, document.summary.summaryText))
+    document.summary.workStatus = input.workStatus
+    document.summary.note = input.note
+    document.summary.status = 'draft'
+    document.summary.isSelected = false
+    document.summary.updatedAt = document.updatedAt
+  }
+  return clone(syncDocument(document))
+}
+
+function documentPreview(documentId: number): GenerationPreview {
+  const document = state.documents.find((item) => item.id === documentId)
+  if (!document?.snapshot?.extractedText) fail('invalid_input', '文档尚未成功解析。')
+  const template = state.prompts.find((item) => item.kind === 'document_summary')!
+  const replacements: Record<string, string> = {
+    fileName: document.fileName,
+    workStatus: document.workStatus,
+    note: document.note || '无',
+    documentText: document.snapshot.extractedText,
+  }
+  const prompt = Object.entries(replacements).reduce(
+    (text, [key, value]) => text.replaceAll(`{{${key}}}`, value),
+    template.content,
+  )
+  const materials = JSON.stringify({ operation: 'document_summary', documentId, snapshotId: document.snapshot.id, fileName: document.fileName, workStatus: document.workStatus, note: document.note, documentText: document.snapshot.extractedText, preview: true }, null, 2)
+  return { prompt, materials, model: state.model.model, templateId: template.id, templateVersion: template.version }
+}
+
 function saveDaily(input: SaveDailyReportInput): DailyReport {
   const report = daily(input.reportDate)
   Object.assign(report, {
@@ -172,6 +301,7 @@ function saveDaily(input: SaveDailyReportInput): DailyReport {
   state.dailyCommitLinks[input.reportDate] = [...(input.commitIds || [])]
   state.dailyUncommittedLinks[input.reportDate] = selectedUncommitted(input)
     .flatMap((repository) => repository.files.map((file) => file.id))
+  state.dailyDocumentLinks[input.reportDate] = [...(input.documentSummaryIds || [])]
   state.weeklyReports.forEach((weeklyReport) => {
     const dates = state.weeklySelected[`${weeklyReport.kind}:${weeklyReport.weekStart}`] || []
     if (dates.includes(input.reportDate)) weeklyReport.stale = true
@@ -201,11 +331,15 @@ function dailyPreview(input: GenerateDailyInput): GenerationPreview {
     : '（未选择 Git 提交）'
   const workday = workdayStatus(input.reportDate)
   const uncommitted = selectedUncommitted(input)
-  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, uncommittedChanges: uncommitted, workdayStatus: workday, preview: true }, null, 2)
+  const documents = selectedDocuments(input.documentSummaryIds)
+  const materials = JSON.stringify({ reportType: '公司日报', date: input.reportDate, manualInput: input.manualInput, commits, uncommittedChanges: uncommitted, documentSummaries: documents, workdayStatus: workday, preview: true }, null, 2)
   const uncommittedText = uncommitted.length
     ? uncommitted.map((repository) => `仓库：${repository.repository}\n测试状态：${TEST_STATUS_LABELS[repository.testStatus]}（用户标记，工具未执行测试）\n${repository.files.map((file) => `文件：${file.path}\n变更：${file.changeKind} / ${file.stagedStatus}，+${file.addedLines} −${file.deletedLines}${file.snippet ? `\n用户主动选择的 diff 片段：\n${file.snippet}` : ''}`).join('\n\n')}`).join('\n\n')
     : '（未选择未提交修改）'
-  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。未提交修改仅表示进行中的工作或待验证工作，不得推断完成度或测试结论。\n\n${commitText}\n\n未提交修改：\n${uncommittedText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}\n\n日历状态：${workday.label}${workday.reason ? `（${workday.reason}）` : ''}`
+  const documentText = documents.length
+    ? documents.map((document) => `文档：${document.fileName}\n编写状态：${document.workStatus}（用户标记）\n已确认摘要：\n${document.summaryText}`).join('\n\n')
+    : '（未选择文档摘要）'
+  const prompt = `报告日期：${input.reportDate}\n仅依据事实，不得虚构。未提交修改仅表示进行中的工作或待验证工作，不得推断完成度或测试结论。\n\n${commitText}\n\n未提交修改：\n${uncommittedText}\n\n文档摘要（不含原文）：\n${documentText}\n\n手工工作内容：\n${input.manualInput || '（未填写）'}\n\n日历状态：${workday.label}${workday.reason ? `（${workday.reason}）` : ''}`
   return { prompt, materials, model: state.model.model, templateId: template.id, templateVersion: template.version }
 }
 
@@ -279,7 +413,108 @@ export async function executePreviewCommand<T>(name: string, args?: Record<strin
       state.dailyCommitLinks[inputValue.reportDate] = [...inputValue.commitIds]
       state.dailyUncommittedLinks[inputValue.reportDate] = selectedUncommitted(inputValue)
         .flatMap((repository) => repository.files.map((file) => file.id))
+      state.dailyDocumentLinks[inputValue.reportDate] = [...(inputValue.documentSummaryIds || [])]
       return clone(previous) as T
+    }
+    case 'list_daily_documents': {
+      const ids = state.dailyDocumentLinks[args?.reportDate as string] || []
+      return clone(ids.flatMap((id) => {
+        const summary = state.documentSummaries.find((item) => item.id === id)
+        return summary ? [documentSource(summary)] : []
+      })) as T
+    }
+    case 'import_documents': {
+      const paths = args?.paths as string[]
+      const items = paths.map((path) => {
+        const fileName = path.split(/[\\/]/).filter(Boolean).pop() || '虚构文档.md'
+        let document = state.documents.find((item) => item.path === path)
+        if (document) document.removed = false
+        if (!document) {
+          const id = nextId(state.documents)
+          const snapshot = {
+            id: nextId(state.documentSnapshots), documentId: id,
+            contentHash: `preview-hash-${id}`.padEnd(64, '0'), extractedText: '# 新增虚构工作文档\n\n记录文档整理和待复核事项。',
+            charCount: 32, sizeBytes: 512, parserName: 'markdown-text', parserVersion: '1',
+            parseStatus: 'parsed' as const, parseError: null, scannedAt: new Date().toISOString(), isCurrent: true,
+          }
+          document = {
+            id, path, fileName, extension: 'md', workStatus: 'editing', note: '', removed: false,
+            createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+            snapshot, summary: null, dailyReportIds: [],
+          }
+          state.documents.push(document)
+          state.documentSnapshots.push(snapshot)
+        }
+        if (state.scenario === 'error') {
+          return { path, fileName, document: clone(document), error: '预览场景：模拟解析失败，已有内容未改变。' }
+        }
+        return { path, fileName, document: clone(document), error: null }
+      })
+      return {
+        items,
+        importedCount: state.scenario === 'error' ? 0 : items.length,
+        failedCount: state.scenario === 'error' ? items.length : 0,
+      } as T
+    }
+    case 'list_documents':
+      return clone(state.documents.filter((document) => !document.removed)) as T
+    case 'get_document': {
+      const document = state.documents.find((item) => item.id === args?.documentId)
+      if (!document) return fail('not_found', '未找到预览文档。')
+      return clone({
+        document,
+        snapshots: state.documentSnapshots.filter((item) => item.documentId === document.id).sort((a, b) => b.id - a.id),
+        summaries: state.documentSummaries.filter((item) => item.documentId === document.id).sort((a, b) => b.id - a.id),
+      }) as T
+    }
+    case 'remove_document': {
+      const document = state.documents.find((item) => item.id === args?.documentId)
+      if (!document) return fail('not_found', '未找到预览文档。')
+      document.removed = true
+      if (document.summary) document.summary.isSelected = false
+      return clone(document) as T
+    }
+    case 'update_document_status':
+      return updateStatus(input(args)) as T
+    case 'preview_document_summary':
+      return documentPreview(args?.documentId as number) as T
+    case 'generate_document_summary': {
+      if (state.scenario === 'error') return fail('api_error', '预览场景：模拟摘要请求失败，原文与日报未改变。')
+      const documentId = args?.documentId as number
+      const document = state.documents.find((item) => item.id === documentId)
+      if (!document) return fail('not_found', '未找到预览文档。')
+      const generatedPreview = documentPreview(documentId)
+      const text = '文档主题\n虚构工作文档。\n\n工作内容\n整理文档结构、工作记录和待复核事项。\n\n问题与待办\n部分内容仍需用户确认。'
+      newSummaryVersion(document, text)
+      document.summary!.modelRawOutput = text
+      document.summary!.modelName = state.model.model
+      document.summary!.promptSnapshot = generatedPreview.prompt
+      document.summary!.inputMaterials = generatedPreview.materials
+      document.summary!.modelGeneratedAt = new Date().toISOString()
+      return clone(syncDocument(document)) as T
+    }
+    case 'save_document_summary':
+      return saveSummary(input(args)) as T
+    case 'confirm_document_summary': {
+      const value = input<{ summaryId: number; selected: boolean }>(args)
+      const document = state.documents.find((item) => item.summary?.id === value.summaryId)
+      if (!document?.summary) return fail('invalid_input', '只有当前摘要可以确认纳入。')
+      if (value.selected && !document.summary.summaryText.trim()) return fail('invalid_input', '空摘要不能纳入日报。')
+      state.documentSummaries.filter((item) => item.documentId === document.id).forEach((item) => { item.isSelected = false })
+      document.summary.isSelected = value.selected
+      if (value.selected) document.summary.status = 'confirmed'
+      document.summary.updatedAt = new Date().toISOString()
+      return clone(syncDocument(document)) as T
+    }
+    case 'get_document_policy':
+      return clone(state.documentPolicy) as T
+    case 'save_document_policy': {
+      const value = input<DocumentPolicy>(args)
+      if (value.maxDocuments < 1 || value.maxDocuments > 50 || value.maxTotalChars < value.maxDocumentChars) {
+        return fail('invalid_input', '文档解析限制不正确。')
+      }
+      state.documentPolicy = clone(value)
+      return clone(state.documentPolicy) as T
     }
     case 'get_weekly_report':
       return clone(weekly(args?.kind as 'company' | 'school', args?.weekStart as string)) as T

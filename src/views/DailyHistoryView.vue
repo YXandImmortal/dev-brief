@@ -1,18 +1,26 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
-import { listDailyCommits, listDailyReports, listReportVersions } from '../services/reportService'
+import { listDailyCommits, listDailyDocuments, listDailyReports, listReportVersions } from '../services/reportService'
 import { copyText, exportText } from '../services/systemService'
 import type { CommitSnapshot } from '../types/git'
 import type { DailyReport, ReportVersion } from '../types/report'
+import type { DocumentSource } from '../types/document'
+import { DOCUMENT_WORK_STATUS_LABELS } from '../types/document'
 
 const router = useRouter()
 const reports = ref<DailyReport[]>([])
 const selected = ref<DailyReport | null>(null)
 const commits = ref<CommitSnapshot[]>([])
+const documents = ref<DocumentSource[]>([])
 const versions = ref<ReportVersion[]>([])
 const statusFilter = ref('all')
 const monthFilter = ref('')
@@ -44,7 +52,10 @@ async function load() {
 async function selectReport(report: DailyReport) {
   selected.value = report
   try {
-    commits.value = await listDailyCommits(report.reportDate)
+    [commits.value, documents.value] = await Promise.all([
+      listDailyCommits(report.reportDate),
+      listDailyDocuments(report.reportDate),
+    ])
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
   }
@@ -100,26 +111,20 @@ onMounted(load)
         </p><h2>本地日报档案</h2><p>可追溯所选提交、手工描述、模型原始输出和提示词快照。</p>
       </div>
     </header>
-    <div
+    <AppAlert
       v-if="errorMessage"
-      class="message error-message"
-      role="alert"
-    >
-      {{ errorMessage }}
-    </div>
-    <div
+      tone="error"
+      :message="errorMessage"
+    />
+    <AppAlert
       v-if="successMessage"
-      class="message success-message"
-      role="status"
-    >
-      {{ successMessage }}
-    </div>
-    <div
+      tone="success"
+      :message="successMessage"
+    />
+    <AppEmptyState
       v-if="loading"
-      class="state-panel"
-    >
-      正在读取日报历史…
-    </div>
+      description="正在读取日报历史…"
+    />
 
     <div
       v-else
@@ -157,61 +162,42 @@ onMounted(load)
           <span :class="report.status">{{ report.status === 'archived' ? '已归档' : '草稿' }}</span>
           <small>{{ report.content.trim() || '暂无正文' }}</small>
         </button>
-        <p
+        <AppEmptyState
           v-if="!filteredReports.length"
-          class="empty-text"
-        >
-          没有符合筛选条件的日报。
-        </p>
+          description="没有符合筛选条件的日报。"
+        />
       </aside>
 
-      <section
+      <AppCard
         v-if="selected"
+        :title="selected.reportDate"
+        :description="`最近更新：${formatDateTime(selected.updatedAt)}`"
         class="history-detail-card"
       >
-        <div class="card-heading">
-          <div><h3>{{ selected.reportDate }}</h3><p>最近更新：{{ formatDateTime(selected.updatedAt) }}</p></div>
-          <span
-            class="status-tag"
-            :class="selected.status"
-          >{{ selected.status === 'archived' ? '已归档' : '草稿' }}</span>
-        </div>
+        <template #actions>
+          <AppBadge :tone="selected.status === 'archived' ? 'success' : 'warning'">
+            {{ selected.status === 'archived' ? '已归档' : '草稿' }}
+          </AppBadge>
+        </template>
         <div class="detail-actions">
-          <button
-            class="secondary-button"
-            type="button"
-            @click="openInWorkbench"
-          >
+          <AppButton @click="openInWorkbench">
             在工作台打开
-          </button>
-          <button
-            class="secondary-button"
-            type="button"
-            @click="copyReport"
-          >
+          </AppButton>
+          <AppButton @click="copyReport">
             复制
-          </button>
-          <button
-            class="secondary-button"
-            type="button"
-            @click="exportReport('txt')"
-          >
+          </AppButton>
+          <AppButton @click="exportReport('txt')">
             导出 TXT
-          </button>
-          <button
-            class="secondary-button"
-            type="button"
-            @click="exportReport('md')"
-          >
+          </AppButton>
+          <AppButton @click="exportReport('md')">
             导出 Markdown
-          </button>
-          <button
-            class="text-button"
-            type="button"
+          </AppButton>
+          <AppButton
+            variant="text"
             @click="openVersions"
           >
             历史版本
-          </button>
+          </AppButton>
         </div>
         <h4>最终文本</h4>
         <pre class="report-content-view">{{ selected.content || '暂无正文' }}</pre>
@@ -231,12 +217,30 @@ onMounted(load)
             <span><code>{{ commit.shortHash }}</code> · {{ commit.authorName }} · {{ formatDateTime(commit.committedAt) }}</span>
           </div>
         </div>
-        <p
+        <AppEmptyState
           v-else
-          class="empty-text"
+          description="本日报未关联 Git 提交。"
+        />
+        <h4>本次选用文档摘要（{{ documents.length }}）</h4>
+        <div
+          v-if="documents.length"
+          class="record-list"
         >
-          本日报未关联 Git 提交。
-        </p>
+          <div
+            v-for="document in documents"
+            :key="document.summaryId"
+            class="history-commit"
+          >
+            <strong>{{ document.fileName }} · 摘要 v{{ document.summaryVersion }}</strong>
+            <span>{{ DOCUMENT_WORK_STATUS_LABELS[document.workStatus] }}（用户标记） · {{ document.isCurrent ? '当前来源版本' : '来源已有新版本，历史关联保持不变' }}</span>
+            <pre class="report-content-view compact">{{ document.summaryText }}</pre>
+            <code>SHA-256 {{ document.contentHash }}</code>
+          </div>
+        </div>
+        <AppEmptyState
+          v-else
+          description="本日报未关联文档摘要。"
+        />
         <details class="trace-details">
           <summary>模型原始输出</summary><pre class="prompt-preview">{{ selected.modelRawOutput || '无模型输出' }}</pre>
         </details>
@@ -246,13 +250,11 @@ onMounted(load)
         <details class="trace-details">
           <summary>结构化输入材料</summary><pre class="prompt-preview">{{ selected.inputMaterials }}</pre>
         </details>
-      </section>
-      <p
+      </AppCard>
+      <AppEmptyState
         v-else
-        class="state-panel"
-      >
-        选择一条日报查看详情。
-      </p>
+        description="选择一条日报查看详情。"
+      />
     </div>
 
     <AppModal
@@ -271,23 +273,20 @@ onMounted(load)
           class="version-item"
         >
           <div>
-            <time>{{ formatDateTime(version.createdAt) }}</time><button
-              class="text-button"
-              type="button"
+            <time>{{ formatDateTime(version.createdAt) }}</time><AppButton
+              variant="text"
               @click="copyText(version.content)"
             >
               复制此版本
-            </button>
+            </AppButton>
           </div>
           <pre>{{ version.content }}</pre>
         </article>
       </div>
-      <p
+      <AppEmptyState
         v-else
-        class="empty-text"
-      >
-        暂无重新生成前保存的旧稿。
-      </p>
+        description="暂无重新生成前保存的旧稿。"
+      />
     </AppModal>
   </div>
 </template>

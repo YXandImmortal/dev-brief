@@ -1,16 +1,19 @@
 use crate::ai_service;
 use crate::credential_service;
+use crate::document_ai_service;
+use crate::document_service;
 use crate::error::CommandError;
 use crate::git_service;
 use crate::models::{
-    AuthorIdentity, AuthorIdentityInput, CommitSnapshot, GenerateDailyInput, GenerateWeeklyInput,
-    GenerationPreview, GitSettingsInput, GitStatus, ModelSettings, ModelSettingsInput,
-    OperationResult, PromptTemplate, PromptTemplateInput, ReminderLog, ReminderRule,
-    ReminderRuleInput, ReportVersion, Repository, RepositoryInput, SaveWeeklyReportInput,
-    ScanResult, UncommittedFile, UncommittedPolicy, UncommittedScanResult,
-    UncommittedSelectionInput, UncommittedSnapshot, UncommittedSnippet, WeeklyCoverageDay,
-    WeeklyGenerationPreview, WeeklyReport, WorkdayOverride, WorkdayOverrideInput, WorkdaySettings,
-    WorkdayStatus,
+    AuthorIdentity, AuthorIdentityInput, CommitSnapshot, ConfirmDocumentSummaryInput,
+    DocumentDetail, DocumentImportResult, DocumentItem, DocumentPolicy, DocumentSource,
+    GenerateDailyInput, GenerateWeeklyInput, GenerationPreview, GitSettingsInput, GitStatus,
+    ModelSettings, ModelSettingsInput, OperationResult, PromptTemplate, PromptTemplateInput,
+    ReminderLog, ReminderRule, ReminderRuleInput, ReportVersion, Repository, RepositoryInput,
+    SaveDocumentSummaryInput, SaveWeeklyReportInput, ScanResult, UncommittedFile,
+    UncommittedPolicy, UncommittedScanResult, UncommittedSelectionInput, UncommittedSnapshot,
+    UncommittedSnippet, UpdateDocumentStatusInput, WeeklyCoverageDay, WeeklyGenerationPreview,
+    WeeklyReport, WorkdayOverride, WorkdayOverrideInput, WorkdaySettings, WorkdayStatus,
 };
 use crate::reminder_service;
 use crate::storage::{DailyReport, SaveDailyReportInput, Storage};
@@ -76,6 +79,15 @@ pub fn list_daily_uncommitted_files(
 ) -> Result<Vec<UncommittedFile>, CommandError> {
     let report = storage.get_or_create(&report_date)?;
     storage.daily_uncommitted_files(report.id)
+}
+
+#[tauri::command]
+pub fn list_daily_documents(
+    report_date: String,
+    storage: State<'_, Storage>,
+) -> Result<Vec<DocumentSource>, CommandError> {
+    let report = storage.get_or_create(&report_date)?;
+    storage.daily_documents(report.id)
 }
 
 #[tauri::command]
@@ -308,6 +320,91 @@ pub fn save_prompt_template(
     storage: State<'_, Storage>,
 ) -> Result<PromptTemplate, CommandError> {
     storage.save_prompt_template(input)
+}
+
+#[tauri::command(async)]
+pub fn import_documents(
+    paths: Vec<String>,
+    text_encoding: Option<String>,
+    storage: State<'_, Storage>,
+) -> Result<DocumentImportResult, CommandError> {
+    document_service::import_documents(&storage, paths, text_encoding)
+}
+
+#[tauri::command]
+pub fn list_documents(storage: State<'_, Storage>) -> Result<Vec<DocumentItem>, CommandError> {
+    storage.list_documents()
+}
+
+#[tauri::command]
+pub fn get_document(
+    document_id: i64,
+    storage: State<'_, Storage>,
+) -> Result<DocumentDetail, CommandError> {
+    storage.get_document_detail(document_id)
+}
+
+#[tauri::command]
+pub fn remove_document(
+    document_id: i64,
+    storage: State<'_, Storage>,
+) -> Result<DocumentItem, CommandError> {
+    storage.remove_document(document_id)
+}
+
+#[tauri::command]
+pub fn update_document_status(
+    input: UpdateDocumentStatusInput,
+    storage: State<'_, Storage>,
+) -> Result<DocumentItem, CommandError> {
+    storage.update_document_status(input.document_id, &input.work_status, &input.note)
+}
+
+#[tauri::command]
+pub fn preview_document_summary(
+    document_id: i64,
+    storage: State<'_, Storage>,
+) -> Result<GenerationPreview, CommandError> {
+    document_ai_service::document_summary_preview(&storage, document_id)
+}
+
+#[tauri::command]
+pub async fn generate_document_summary(
+    document_id: i64,
+    allow_overwrite: bool,
+    storage: State<'_, Storage>,
+) -> Result<DocumentItem, CommandError> {
+    document_ai_service::generate_document_summary(&storage, document_id, allow_overwrite).await
+}
+
+#[tauri::command]
+pub fn save_document_summary(
+    input: SaveDocumentSummaryInput,
+    storage: State<'_, Storage>,
+) -> Result<DocumentItem, CommandError> {
+    storage.save_document_summary(input.summary_id, &input.summary_text)
+}
+
+#[tauri::command]
+pub fn confirm_document_summary(
+    input: ConfirmDocumentSummaryInput,
+    storage: State<'_, Storage>,
+) -> Result<DocumentItem, CommandError> {
+    storage.confirm_document_summary(input.summary_id, input.selected)
+}
+
+#[tauri::command]
+pub fn get_document_policy(storage: State<'_, Storage>) -> Result<DocumentPolicy, CommandError> {
+    storage.document_policy()
+}
+
+#[tauri::command]
+pub fn save_document_policy(
+    input: DocumentPolicy,
+    storage: State<'_, Storage>,
+) -> Result<DocumentPolicy, CommandError> {
+    storage.save_document_policy(input)?;
+    storage.document_policy()
 }
 
 #[tauri::command(async)]

@@ -1,6 +1,15 @@
 :root {
   --font-sans: "Segoe UI", "Microsoft YaHei", sans-serif;
   --font-mono: "Cascadia Code", "Microsoft YaHei", monospace;
+  --font-size-xs: 12px;
+  --font-size-sm: 13px;
+  --font-size-md: 14px;
+  --font-size-lg: 16px;
+  --font-size-xl: 20px;
+  --font-size-2xl: 27px;
+  --line-height-normal: 1.6;
+  --line-height-relaxed: 1.75;
+  --control-height: 40px;
   --color-canvas: #f4f6f8;
   --color-surface: #ffffff;
   --color-surface-subtle: #f7f9fa;

@@ -27,6 +27,7 @@ export interface SaveDailyReportInput {
   content: string
   commitIds?: number[]
   uncommitted?: UncommittedSelectionInput[]
+  documentSummaryIds?: number[]
 }
 
 export interface GenerateDailyInput {
@@ -34,6 +35,7 @@ export interface GenerateDailyInput {
   manualInput: string
   commitIds: number[]
   uncommitted?: UncommittedSelectionInput[]
+  documentSummaryIds?: number[]
   allowOverwrite: boolean
 }
 

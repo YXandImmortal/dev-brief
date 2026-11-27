@@ -97,6 +97,7 @@ mod tests {
                 content: "备份前的日报".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         storage.backup_to(backup.to_str().unwrap()).unwrap();
@@ -107,6 +108,7 @@ mod tests {
                 content: "恢复前的修改".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         storage.restore_from(backup.to_str().unwrap()).unwrap();
@@ -118,5 +120,56 @@ mod tests {
                 .content,
             "备份前的日报"
         );
+    }
+
+    #[test]
+    fn backup_and_restore_preserves_document_sources() {
+        let directory = tempfile::tempdir().unwrap();
+        let document_path = directory.path().join("虚构文档.md");
+        std::fs::write(&document_path, "虚构文档正文").unwrap();
+        let storage = Storage::from_connection(Connection::open_in_memory().unwrap()).unwrap();
+        let document = crate::document_service::import_documents(
+            &storage,
+            vec![document_path.to_string_lossy().to_string()],
+            None,
+        )
+        .unwrap()
+        .items
+        .remove(0)
+        .document
+        .unwrap();
+        let summarized = storage
+            .create_document_summary(crate::storage::documents::NewDocumentSummary {
+                document_id: document.id,
+                snapshot_id: document.snapshot.as_ref().unwrap().id,
+                summary_text: "虚构摘要".to_owned(),
+                model_raw_output: "虚构摘要".to_owned(),
+                model_name: "mock-model".to_owned(),
+                prompt_snapshot: "synthetic prompt".to_owned(),
+                input_materials: "{}".to_owned(),
+            })
+            .unwrap();
+        let summary_id = summarized.summary.as_ref().unwrap().id;
+        storage.confirm_document_summary(summary_id, true).unwrap();
+        let report = storage
+            .save_daily_report(SaveDailyReportInput {
+                report_date: "2026-11-21".to_owned(),
+                manual_input: String::new(),
+                content: "使用文档摘要的日报".to_owned(),
+                commit_ids: vec![],
+                uncommitted: vec![],
+                document_summary_ids: vec![summary_id],
+            })
+            .unwrap();
+        let backup = directory.path().join("documents-backup.db");
+        storage.backup_to(backup.to_str().unwrap()).unwrap();
+        storage.remove_document(document.id).unwrap();
+        storage.restore_from(backup.to_str().unwrap()).unwrap();
+        assert!(!storage.list_documents().unwrap()[0].removed);
+        let sources = storage.daily_documents(report.id).unwrap();
+        assert_eq!(sources.len(), 1);
+        assert_eq!(sources[0].summary_text, "虚构摘要");
+        assert_eq!(sources[0].summary_id, summary_id);
+        assert!(storage.active_prompt("document_summary").is_ok());
     }
 }

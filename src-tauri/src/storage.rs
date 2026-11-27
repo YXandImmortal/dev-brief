@@ -9,6 +9,7 @@ use std::sync::Mutex;
 
 pub(crate) mod backup;
 pub(crate) mod commits;
+pub(crate) mod documents;
 pub(crate) mod reminders;
 pub(crate) mod settings;
 pub(crate) mod uncommitted;
@@ -24,6 +25,7 @@ const MIGRATIONS: &[(i64, &str)] = &[
         5,
         include_str!("../migrations/0005_uncommitted_changes.sql"),
     ),
+    (6, include_str!("../migrations/0006_documents.sql")),
 ];
 const MAX_MANUAL_INPUT_CHARS: usize = 20_000;
 const MAX_CONTENT_CHARS: usize = 100_000;
@@ -56,6 +58,8 @@ pub struct SaveDailyReportInput {
     pub commit_ids: Vec<i64>,
     #[serde(default)]
     pub uncommitted: Vec<crate::models::UncommittedSelectionInput>,
+    #[serde(default)]
+    pub document_summary_ids: Vec<i64>,
 }
 
 #[derive(Debug)]
@@ -69,6 +73,7 @@ pub struct DailyGenerationRecord {
     pub input_materials: String,
     pub commit_ids: Vec<i64>,
     pub uncommitted: Vec<crate::models::UncommittedSelectionInput>,
+    pub document_summary_ids: Vec<i64>,
 }
 
 pub struct Storage {
@@ -90,7 +95,7 @@ impl Storage {
         Ok(storage)
     }
 
-    fn from_connection(connection: Connection) -> Result<Self, CommandError> {
+    pub(crate) fn from_connection(connection: Connection) -> Result<Self, CommandError> {
         let mut connection = connection;
         Self::initialize(&mut connection)?;
         Ok(Self {
@@ -132,7 +137,7 @@ impl Storage {
 
         connection.execute_batch(
             "PRAGMA application_id = 1145854513;
-             PRAGMA user_version = 5;",
+             PRAGMA user_version = 6;",
         )?;
         crate::defaults::seed_defaults(connection)?;
         Ok(())
@@ -178,6 +183,7 @@ impl Storage {
         validate_lengths(&input.manual_input, &input.content)?;
         let commits = self.commits_by_ids(&input.report_date, &input.commit_ids)?;
         let uncommitted = self.selected_uncommitted(&input.report_date, &input.uncommitted)?;
+        let documents = self.selected_document_summaries(&input.document_summary_ids)?;
         let mut connection = self.lock_connection()?;
         let transaction = connection.transaction()?;
         transaction.execute(
@@ -194,6 +200,7 @@ impl Storage {
             .ok_or_else(|| CommandError::not_found("保存后未能读取日报，请重试。"))?;
         replace_daily_commit_links(&transaction, report.id, &commits)?;
         uncommitted::replace_daily_uncommitted_links(&transaction, report.id, &uncommitted)?;
+        documents::replace_daily_document_links(&transaction, report.id, &documents)?;
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
@@ -249,6 +256,7 @@ impl Storage {
         validate_lengths(&input.manual_input, &input.content)?;
         let commits = self.commits_by_ids(&input.report_date, &input.commit_ids)?;
         let uncommitted = self.selected_uncommitted(&input.report_date, &input.uncommitted)?;
+        let documents = self.selected_document_summaries(&input.document_summary_ids)?;
         let mut connection = self.lock_connection()?;
         let timestamp = now();
         let transaction = connection.transaction()?;
@@ -299,6 +307,7 @@ impl Storage {
             .ok_or_else(|| CommandError::not_found("生成后未能保存日报。"))?;
         replace_daily_commit_links(&transaction, report.id, &commits)?;
         uncommitted::replace_daily_uncommitted_links(&transaction, report.id, &uncommitted)?;
+        documents::replace_daily_document_links(&transaction, report.id, &documents)?;
         mark_weekly_stale(&transaction, report.id)?;
         transaction.commit()?;
         drop(connection);
@@ -505,6 +514,7 @@ mod tests {
                 content: "完成日报草稿持久化与归档。".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         assert_eq!(saved.manual_input, "联调本地保存接口");
@@ -549,6 +559,68 @@ mod tests {
     }
 
     #[test]
+    fn upgrades_version_five_without_losing_prompt_templates() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA foreign_keys = ON;
+                 CREATE TABLE schema_migrations (
+                     version INTEGER PRIMARY KEY,
+                     applied_at TEXT NOT NULL
+                 );",
+            )
+            .unwrap();
+        for (version, sql) in MIGRATIONS.iter().filter(|(version, _)| *version <= 5) {
+            connection.execute_batch(sql).unwrap();
+            connection
+                .execute(
+                    "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                    params![version, now()],
+                )
+                .unwrap();
+        }
+        connection
+            .execute_batch("PRAGMA application_id = 1145854513; PRAGMA user_version = 5;")
+            .unwrap();
+        crate::defaults::seed_defaults(&connection).unwrap();
+        connection
+            .execute(
+                "UPDATE prompt_templates SET content = '用户自定义日报模板' WHERE kind = 'daily'",
+                [],
+            )
+            .unwrap();
+        Storage::initialize(&mut connection).unwrap();
+        let version: i64 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 6);
+        let daily: String = connection
+            .query_row(
+                "SELECT content FROM prompt_templates WHERE kind = 'daily' AND active = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(daily, "用户自定义日报模板");
+        let document_prompts: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM prompt_templates WHERE kind = 'document_summary' AND active = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(document_prompts, 1);
+        let documents_table: i64 = connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'documents')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(documents_table, 1);
+    }
+
+    #[test]
     fn generation_preserves_the_previous_version() {
         let storage = test_storage();
         storage
@@ -562,6 +634,7 @@ mod tests {
                 input_materials: "{}".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         let report = storage
@@ -575,6 +648,7 @@ mod tests {
                 input_materials: "{}".to_owned(),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         let versions = storage.list_report_versions("daily", report.id).unwrap();

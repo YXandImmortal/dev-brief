@@ -61,10 +61,7 @@ body {
   background: var(--color-sidebar-hover);
 }
 
-.settings-card,
-.editor-card,
 .archive-card,
-.state-panel,
 .history-list-card,
 .history-detail-card {
   border-color: var(--color-border);
@@ -72,21 +69,9 @@ body {
   box-shadow: var(--shadow-card);
 }
 
-.primary-button,
-.secondary-button,
 .text-button,
-.tab-button,
 .nav-link {
   transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
-}
-
-.primary-button {
-  background: var(--color-brand);
-  border-color: var(--color-brand);
-}
-
-.primary-button:hover:not(:disabled) {
-  background: var(--color-brand-hover);
 }
 
 button:focus-visible,
@@ -170,10 +155,6 @@ summary:focus-visible {
     padding: 9px 16px;
   }
 
-  .secondary-button,
-  .primary-button {
-    min-width: 0;
-  }
 
   .modal-backdrop {
     padding: 14px;

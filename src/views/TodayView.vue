@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
+import AppAlert from '../components/AppAlert.vue'
+import AppBadge from '../components/AppBadge.vue'
+import AppButton from '../components/AppButton.vue'
+import AppCard from '../components/AppCard.vue'
+import AppEmptyState from '../components/AppEmptyState.vue'
+import AppField from '../components/AppField.vue'
+import AppTabs from '../components/AppTabs.vue'
 import AppModal from '../components/AppModal.vue'
 import CommitPicker from '../components/CommitPicker.vue'
+import DocumentPicker from '../components/DocumentPicker.vue'
 import UncommittedPicker from '../components/UncommittedPicker.vue'
 import { formatDateTime, toLocalDateKey } from '../domain/date'
+import { documentsForReport, selectedDocumentSummaryIds } from '../domain/documents'
 import { dailyUncommittedSelections, hasSelectedUncommitted, snippetTotals } from '../domain/uncommitted'
 import { hasArchivableContent } from '../domain/report'
 import { getErrorMessage, isStylePreview } from '../services/command'
@@ -14,6 +23,7 @@ import {
   generateDailyReport,
   getDailyReport,
   listDailyCommits,
+  listDailyDocuments,
   previewDailyGeneration,
   saveDailyReport,
 } from '../services/reportService'
@@ -21,10 +31,13 @@ import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
 import type { WorkdayStatus } from '../types/settings'
 import { deleteWorkdayOverride, getWorkdayStatus, upsertWorkdayOverride } from '../services/workdayService'
 import { listRepositories } from '../services/settingsService'
+import { listDocuments } from '../services/documentService'
 import { getUncommittedPolicy, getUncommittedSelection, scanUncommittedChanges } from '../services/uncommittedService'
 import type { DailyReport, GenerateDailyInput, GenerationPreview } from '../types/report'
 import { DEFAULT_UNCOMMITTED_POLICY } from '../types/uncommitted'
 import type { UncommittedRepositoryResult } from '../types/uncommitted'
+import type { AppTabItem } from '../types/ui'
+import type { DocumentItem } from '../types/document'
 
 const route = useRoute()
 const previewMode = isStylePreview()
@@ -42,7 +55,16 @@ const content = ref('')
 const commits = ref<CommitSnapshot[]>([])
 const repositories = ref<RepositoryScanResult[]>([])
 const selectedCommitIds = ref<number[]>([])
-const factTab = ref<'commits' | 'uncommitted'>('commits')
+type FactTab = 'commits' | 'uncommitted' | 'documents'
+const factTab = ref<FactTab>('commits')
+const factTabs: AppTabItem[] = [
+  { value: 'commits', label: '提交记录', id: 'commits-tab', panelId: 'commits-panel' },
+  { value: 'uncommitted', label: '未提交修改', id: 'uncommitted-tab', panelId: 'uncommitted-panel' },
+  { value: 'documents', label: '文档材料', id: 'documents-tab', panelId: 'documents-panel' },
+]
+const documentPickerRef = ref<InstanceType<typeof DocumentPicker> | null>(null)
+const documents = ref<DocumentItem[]>([])
+const documentBusy = ref(false)
 const uncommittedRepositories = ref<UncommittedRepositoryResult[]>([])
 const uncommittedPolicy = ref({ ...DEFAULT_UNCOMMITTED_POLICY })
 const uncommittedScanning = ref(false)
@@ -74,7 +96,10 @@ const reportDateText = computed(() =>
   }).format(new Date(`${reportDate.value}T00:00:00`)),
 )
 const updatedAtText = computed(() => (report.value ? formatDateTime(report.value.updatedAt) : '—'))
-const busy = computed(() => isGenerating.value || isArchiving.value || uncommittedSelectionBusy.value)
+const busy = computed(() =>
+  isGenerating.value || isArchiving.value || uncommittedSelectionBusy.value || documentBusy.value,
+)
+const selectedDocumentCount = computed(() => selectedDocumentSummaryIds(documents.value).length)
 const uncommittedSnippetTotals = computed(() => snippetTotals(uncommittedRepositories.value))
 const canSave = computed(
   () => loadState.value === 'ready' && isDirty.value && !isSaving.value && !busy.value,
@@ -122,12 +147,14 @@ async function loadReport() {
   successMessage.value = ''
   workdayStatus.value = null
   try {
-    const [daily, dailyCommits, status, repositoryData, policy] = await Promise.all([
+    const [daily, dailyCommits, dailyDocuments, status, repositoryData, policy, documentData] = await Promise.all([
       getDailyReport(reportDate.value),
       listDailyCommits(reportDate.value),
+      listDailyDocuments(reportDate.value),
       getWorkdayStatus(reportDate.value),
       listRepositories(),
       getUncommittedPolicy(),
+      listDocuments(),
     ])
     uncommittedRepositories.value = await Promise.all(
       repositoryData.filter((repository) => repository.enabled).map(async (repository) => ({
@@ -142,6 +169,7 @@ async function loadReport() {
     applyReport(daily)
     commits.value = dailyCommits
     selectedCommitIds.value = dailyCommits.map((commit) => commit.id)
+    documents.value = documentsForReport(documentData, dailyDocuments)
     repositories.value = []
     saveState.value = 'idle'
     loadState.value = 'ready'
@@ -152,6 +180,7 @@ async function loadReport() {
 }
 
 async function changeDate() {
+  if ((await documentPickerRef.value?.flushPending()) === false) return
   if (isDirty.value && loadState.value === 'ready') {
     await persistDraft()
   }
@@ -180,6 +209,7 @@ async function persistDraft() {
     content: content.value,
     commitIds: selectedCommitIds.value,
     uncommitted: dailyUncommittedSelections(uncommittedRepositories.value),
+    documentSummaryIds: selectedDocumentSummaryIds(documents.value),
   }
   let succeeded = false
   try {
@@ -235,7 +265,7 @@ async function scanUncommitted() {
   }
 }
 
-function markUncommittedSaved() {
+function markFactsSaved() {
   if (!acceptsEdits) return
   editRevision += 1
   isDirty.value = true
@@ -249,6 +279,7 @@ function generationInput(allowOverwrite: boolean): GenerateDailyInput {
     manualInput: manualInput.value,
     commitIds: selectedCommitIds.value,
     uncommitted: dailyUncommittedSelections(uncommittedRepositories.value),
+    documentSummaryIds: selectedDocumentSummaryIds(documents.value),
     allowOverwrite,
   }
 }
@@ -256,6 +287,11 @@ function generationInput(allowOverwrite: boolean): GenerateDailyInput {
 async function openPreview() {
   loadingPreview.value = true
   errorMessage.value = ''
+  if ((await documentPickerRef.value?.flushPending()) === false) {
+    loadingPreview.value = false
+    errorMessage.value = '文档摘要尚未保存成功，请处理错误后再预览日报。'
+    return
+  }
   if (isDirty.value) await persistDraft()
   if (isDirty.value) {
     loadingPreview.value = false
@@ -354,13 +390,19 @@ watch(
   () => route.query.date,
   (date) => {
     if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date !== reportDate.value) {
-      reportDate.value = date
-      void loadReport()
+      void (async () => {
+        if ((await documentPickerRef.value?.flushPending()) === false) return
+        reportDate.value = date
+        await loadReport()
+      })()
     }
   },
 )
 
 onBeforeRouteLeave(async () => {
+  if ((await documentPickerRef.value?.flushPending()) === false) {
+    return window.confirm('文档摘要尚未成功保存，确定离开当前日报吗？未保存内容可能丢失。')
+  }
   if (uncommittedSelectionBusy.value && !window.confirm('未提交修改的选择仍在保存，确定离开当前日报吗？')) {
     return false
   }
@@ -389,7 +431,7 @@ onBeforeUnmount(clearSaveTimer)
           今日工作台
         </p>
         <h2>{{ reportDateText }}</h2>
-        <p>提交和未提交修改都是事实来源；会议、联调、学习和其他工作可手工补充。</p>
+        <p>提交、未提交修改和已确认文档摘要都是事实来源；其他工作可手工补充。</p>
       </div>
       <div class="header-actions">
         <input
@@ -399,37 +441,31 @@ onBeforeUnmount(clearSaveTimer)
           :max="toLocalDateKey(new Date())"
           @change="changeDate"
         >
-        <span
+        <AppBadge
           v-if="report"
-          class="status-tag"
-          :class="report.status"
+          :tone="report.status === 'archived' ? 'success' : 'warning'"
         >
           {{ report.status === 'archived' ? '已归档' : '草稿' }}
-        </span>
+        </AppBadge>
       </div>
     </header>
 
-    <div
+    <AppEmptyState
       v-if="loadState === 'loading'"
-      class="state-panel"
-    >
-      正在读取日报与已选材料…
-    </div>
-    <div
+      description="正在读取日报与已选材料…"
+    />
+    <AppCard
       v-else-if="loadState === 'error'"
-      class="state-panel error-panel"
-      role="alert"
+      title="日报读取失败"
     >
-      <strong>日报读取失败</strong>
-      <p>{{ errorMessage }}</p>
-      <button
-        class="secondary-button"
-        type="button"
-        @click="loadReport"
-      >
+      <AppAlert
+        tone="error"
+        :message="errorMessage"
+      />
+      <AppButton @click="loadReport">
         重新加载
-      </button>
-    </div>
+      </AppButton>
+    </AppCard>
 
     <template v-else>
       <section
@@ -448,14 +484,12 @@ onBeforeUnmount(clearSaveTimer)
             placeholder="加班说明（可选）"
             :disabled="workdayBusy"
           >
-          <button
-            class="secondary-button"
-            type="button"
-            :disabled="workdayBusy"
+          <AppButton
+            :loading="workdayBusy"
             @click="toggleOvertime"
           >
             标记临时加班
-          </button>
+          </AppButton>
         </div>
       </section>
       <section
@@ -466,22 +500,20 @@ onBeforeUnmount(clearSaveTimer)
           <strong>已标记临时加班</strong>
           <p>{{ workdayStatus.reason || '该日期按工作日处理，周报和提醒会同步使用此状态。' }}</p>
         </div>
-        <button
-          class="secondary-button"
-          type="button"
-          :disabled="workdayBusy"
+        <AppButton
+          :loading="workdayBusy"
           @click="toggleOvertime"
         >
           取消加班标记
-        </button>
+        </AppButton>
       </section>
       <ol
         class="workflow-steps"
         aria-label="日报处理流程"
       >
-        <li :class="{ complete: selectedCommitIds.length > 0 || hasSelectedUncommitted(uncommittedRepositories) || manualInput.trim() }">
+        <li :class="{ complete: selectedCommitIds.length > 0 || hasSelectedUncommitted(uncommittedRepositories) || selectedDocumentCount > 0 || manualInput.trim() }">
           <span>1</span>
-          <div><strong>采集事实</strong><small>提交、未提交修改与手工补充</small></div>
+          <div><strong>采集事实</strong><small>提交、未提交修改、文档摘要与手工补充</small></div>
         </li>
         <li :class="{ complete: content.trim() }">
           <span>2</span>
@@ -492,63 +524,36 @@ onBeforeUnmount(clearSaveTimer)
           <div><strong>审核归档</strong><small>确认后供周报使用</small></div>
         </li>
       </ol>
-      <div
+      <AppAlert
         v-if="errorMessage"
-        class="message error-message"
-        role="alert"
-      >
-        {{ errorMessage }}
-      </div>
-      <div
+        tone="error"
+        :message="errorMessage"
+      />
+      <AppAlert
         v-if="successMessage"
-        class="message success-message"
-        role="status"
-      >
-        {{ successMessage }}
-      </div>
+        tone="success"
+        :message="successMessage"
+      />
 
       <section class="today-work-grid">
         <div class="facts-column">
-          <div
-            class="tab-list fact-tabs"
-            role="tablist"
-            aria-label="日报事实来源"
-          >
-            <button
-              id="commits-tab"
-              class="tab-button"
-              :class="{ active: factTab === 'commits' }"
-              type="button"
-              role="tab"
-              :aria-selected="factTab === 'commits'"
-              aria-controls="commits-panel"
-              @click="factTab = 'commits'"
-            >
-              提交记录
-            </button>
-            <button
-              id="uncommitted-tab"
-              class="tab-button"
-              :class="{ active: factTab === 'uncommitted' }"
-              type="button"
-              role="tab"
-              :aria-selected="factTab === 'uncommitted'"
-              aria-controls="uncommitted-panel"
-              @click="factTab = 'uncommitted'"
-            >
-              未提交修改
-            </button>
-          </div>
+          <AppTabs
+            :model-value="factTab"
+            :items="factTabs"
+            label="日报事实来源"
+            class="fact-tabs"
+            @update:model-value="factTab = $event as FactTab"
+          />
           <div class="scan-toolbar">
-            <p>{{ factTab === 'commits' ? '只读扫描本地分支，不修改仓库、索引或提交历史。' : '读取当前工作区快照；未跟踪文件单独处理，不上传完整 diff。' }}</p>
-            <button
-              class="secondary-button"
-              type="button"
-              :disabled="scanning || uncommittedScanning || busy"
+            <p>{{ factTab === 'commits' ? '只读扫描本地分支，不修改仓库、索引或提交历史。' : factTab === 'uncommitted' ? '读取当前工作区快照；未跟踪文件单独处理，不上传完整 diff。' : '只读取主动选择的文档；先审核摘要，再纳入当前日报。' }}</p>
+            <AppButton
+              v-if="factTab !== 'documents'"
+              :loading="scanning || uncommittedScanning"
+              :disabled="busy"
               @click="factTab === 'commits' ? scan() : scanUncommitted()"
             >
               {{ factTab === 'commits' ? (scanning ? '正在扫描…' : '扫描当天提交') : (uncommittedScanning ? '正在扫描…' : '扫描未提交修改') }}
-            </button>
+            </AppButton>
           </div>
           <div
             v-if="factTab === 'commits'"
@@ -565,7 +570,7 @@ onBeforeUnmount(clearSaveTimer)
             />
           </div>
           <div
-            v-else
+            v-else-if="factTab === 'uncommitted'"
             id="uncommitted-panel"
             role="tabpanel"
             aria-labelledby="uncommitted-tab"
@@ -576,88 +581,111 @@ onBeforeUnmount(clearSaveTimer)
               :policy="uncommittedPolicy"
               :disabled="busy || uncommittedScanning"
               @busy="uncommittedSelectionBusy = $event"
-              @saved="markUncommittedSaved"
+              @saved="markFactsSaved"
+            />
+          </div>
+          <div
+            v-show="factTab === 'documents'"
+            id="documents-panel"
+            role="tabpanel"
+            aria-labelledby="documents-tab"
+          >
+            <DocumentPicker
+              ref="documentPickerRef"
+              v-model="documents"
+              :disabled="busy"
+              @busy="documentBusy = $event"
+              @saved="markFactsSaved"
             />
           </div>
         </div>
 
         <div class="draft-column">
-          <section class="settings-card draft-editor-card">
-            <div class="field-group">
-              <label for="manual-input">手工工作内容</label>
-              <p class="field-help">
-                记录 Git 无法体现的会议、联调、学习、调试和问题处理等事实。
-              </p>
-              <textarea
-                id="manual-input"
-                v-model="manualInput"
-                rows="5"
-                maxlength="20000"
-                :disabled="busy"
-                placeholder="例如：与前端联调日报接口，处理空提交日的展示问题。"
-              />
-            </div>
+          <AppCard class="draft-editor-card">
+            <AppField
+              for="manual-input"
+              label="手工工作内容"
+              help="记录 Git 无法体现的会议、联调、学习、调试和问题处理等事实。"
+              class="field-group"
+            >
+              <template #default="{ describedBy }">
+                <textarea
+                  id="manual-input"
+                  v-model="manualInput"
+                  rows="5"
+                  maxlength="20000"
+                  :disabled="busy"
+                  :aria-describedby="describedBy"
+                  placeholder="例如：与前端联调日报接口，处理空提交日的展示问题。"
+                />
+              </template>
+            </AppField>
             <div class="generation-bar">
-              <p>{{ uncommittedSnippetTotals.files ? `将发送 ${uncommittedSnippetTotals.files} 个已选代码片段，请在完整提示词中核对。` : '不发送代码片段；仅使用已选提交、未提交文件元数据和手工描述。' }}</p>
-              <button
-                class="primary-button"
-                type="button"
-                :disabled="loadingPreview || busy || isSaving || scanning || uncommittedScanning"
+              <p>已纳入 {{ selectedDocumentCount }} 份文档摘要；{{ uncommittedSnippetTotals.files ? `将发送 ${uncommittedSnippetTotals.files} 个已选代码片段` : '不发送代码片段' }}。日报不重复发送文档原文。</p>
+              <AppButton
+                variant="primary"
+                :loading="loadingPreview"
+                :disabled="busy || isSaving || scanning || uncommittedScanning"
                 @click="openPreview"
               >
                 {{ loadingPreview ? '正在组装…' : '预览并生成日报' }}
-              </button>
+              </AppButton>
             </div>
-            <div class="field-group">
-              <label for="report-content">日报草稿</label>
-              <p class="field-help">
-                模型只生成草稿；你可以直接编辑，归档始终需要主动确认。
-              </p>
-              <textarea
-                id="report-content"
-                v-model="content"
-                class="report-editor"
-                rows="12"
-                maxlength="100000"
-                :disabled="busy"
-                placeholder="可手工填写，或通过上方按钮生成草稿。"
-              />
-            </div>
+            <AppField
+              for="report-content"
+              label="日报草稿"
+              help="模型只生成草稿；你可以直接编辑，归档始终需要主动确认。"
+              class="field-group"
+            >
+              <template #default="{ describedBy }">
+                <textarea
+                  id="report-content"
+                  v-model="content"
+                  class="report-editor"
+                  rows="12"
+                  maxlength="100000"
+                  :disabled="busy"
+                  :aria-describedby="describedBy"
+                  placeholder="可手工填写，或通过上方按钮生成草稿。"
+                />
+              </template>
+            </AppField>
             <div class="editor-footer">
               <span
                 class="save-state"
                 :class="{ error: saveState === 'error' }"
                 role="status"
               >{{ saveStateText }}</span>
-              <button
-                class="secondary-button"
-                type="button"
+              <AppButton
                 :disabled="!canSave"
+                :loading="isSaving"
                 @click="persistDraft"
               >
                 {{ isSaving ? '保存中…' : '立即保存' }}
-              </button>
+              </AppButton>
             </div>
             <div class="workbench-meta">
               <span>最近更新：{{ updatedAtText }}</span>
               <span>{{ previewMode ? '内存预览' : '本机 SQLite' }}</span>
             </div>
-          </section>
+          </AppCard>
 
-          <section class="archive-card">
-            <div>
-              <h3>审核与归档</h3>
-              <p>{{ report?.status === 'archived' ? '已在本地归档；再次修改会记录新的更新时间，并将相关周报标记为源日报已变化。' : '请等待保存完成并核对事实后归档；归档不代表已提交到公司。' }}</p>
-            </div>
-            <button
-              class="primary-button"
-              type="button"
-              :disabled="!canArchive"
-              @click="archiveReport"
-            >
-              {{ isArchiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
-            </button>
-          </section>
+          <AppCard
+            title="审核与归档"
+            :description="report?.status === 'archived' ? '已在本地归档；再次修改会记录新的更新时间，并将相关周报标记为源日报已变化。' : '请等待保存完成并核对事实后归档；归档不代表已提交到公司。'"
+            class="archive-card"
+          >
+            <template #actions>
+              <AppButton
+                variant="primary"
+                :disabled="!canArchive"
+                :loading="isArchiving"
+                @click="archiveReport"
+              >
+                {{ isArchiving ? '归档中…' : report?.status === 'archived' ? '已归档' : '审核并归档' }}
+              </AppButton>
+            </template>
+          </AppCard>
         </div>
       </section>
     </template>
@@ -681,26 +709,23 @@ onBeforeUnmount(clearSaveTimer)
           <pre class="prompt-preview">{{ preview.materials }}</pre>
         </details>
         <p class="field-help">
-          请检查完整提示词中的实际代码片段。确认生成后，网络成功才会保存新草稿；失败不会改变当前内容或选择。
+          请核对提交、未提交修改、文档摘要和实际代码片段。日报只包含确认后的摘要，不重复发送文档原文；网络失败不会改变当前内容或选择。
         </p>
       </template>
       <template #actions>
-        <button
-          class="secondary-button"
-          type="button"
+        <AppButton
           :disabled="isGenerating"
           @click="previewOpen = false"
         >
           取消
-        </button>
-        <button
-          class="primary-button"
-          type="button"
-          :disabled="isGenerating"
+        </AppButton>
+        <AppButton
+          variant="primary"
+          :loading="isGenerating"
           @click="generate"
         >
           {{ isGenerating ? '正在生成，请稍候…' : '确认生成草稿' }}
-        </button>
+        </AppButton>
       </template>
     </AppModal>
   </div>

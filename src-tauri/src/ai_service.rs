@@ -31,17 +31,20 @@ pub fn daily_preview(
     crate::storage::validate_lengths(&input.manual_input, "")?;
     let commits = storage.commits_by_ids(&input.report_date, &input.commit_ids)?;
     let uncommitted = storage.selected_uncommitted(&input.report_date, &input.uncommitted)?;
+    let document_summaries = storage.selected_document_summaries(&input.document_summary_ids)?;
     let template = storage.active_prompt("daily")?;
     let settings = storage.model_settings(credential_service::has_api_key()?)?;
     validate_model_url(&settings)?;
     let commit_text = format_commits(&commits);
     let uncommitted_text = format_uncommitted(&uncommitted);
+    let document_text = format_document_summaries(&document_summaries);
     let workday_status = crate::workday_service::get_status(storage, &input.report_date)?;
     let materials = daily_materials(
         &input.report_date,
         &input.manual_input,
         &commits,
         &uncommitted,
+        &document_summaries,
         &workday_status,
     )?;
     let mut variables = HashMap::from([
@@ -58,9 +61,10 @@ pub fn daily_preview(
         ),
     ]);
     let prompt = format!(
-        "{}\n\n{}\n\n日历状态：{}（{}）\n未提交修改仅表示进行中的修改或待验证工作，不得写成已完成或已通过测试；测试状态只能采用下方用户标记。",
+        "{}\n\n{}\n\n{}\n\n日历状态：{}（{}）\n未提交修改仅表示进行中的修改或待验证工作，不得写成已完成或已通过测试；测试状态只能采用下方用户标记。\n文档摘要仅作为对应文档的工作事实，编写状态只能采用用户标记；不得把文档内容推断为已通过测试。",
         render_template(&template.content, &mut variables),
         uncommitted_text,
+        document_text,
         workday_status.label,
         if workday_status.reason.is_empty() {
             "用户提供的日历事实"
@@ -113,6 +117,7 @@ async fn generate_daily_with_key(
         input_materials: preview.materials,
         commit_ids: input.commit_ids,
         uncommitted: input.uncommitted,
+        document_summary_ids: input.document_summary_ids,
     })?;
     storage.log(
         "info",
@@ -147,6 +152,7 @@ fn daily_materials(
     manual_input: &str,
     commits: &[CommitSnapshot],
     uncommitted: &[crate::storage::uncommitted::SelectedUncommitted],
+    document_summaries: &[crate::models::DocumentSource],
     workday_status: &WorkdayStatus,
 ) -> Result<String, CommandError> {
     let materials = json!({
@@ -179,6 +185,18 @@ fn daily_materials(
                 "contentHash": file.content_hash,
                 "snippet": if file.include_in_prompt { file.snippet.as_deref() } else { None },
             })).collect::<Vec<_>>()
+        })).collect::<Vec<_>>(),
+        "documentSummaries": document_summaries.iter().map(|document| json!({
+            "summaryId": document.summary_id,
+            "summaryVersion": document.summary_version,
+            "fileName": document.file_name,
+            "workStatus": document.work_status,
+            "workStatusSource": "用户明确标记",
+            "note": document.note,
+            "summary": document.summary_text,
+            "contentHash": document.content_hash,
+            "parserName": document.parser_name,
+            "parserVersion": document.parser_version,
         })).collect::<Vec<_>>()
     });
     serde_json::to_string_pretty(&materials)
@@ -210,6 +228,39 @@ fn format_commits(commits: &[CommitSnapshot]) -> String {
         })
         .collect::<Vec<_>>()
         .join("\n\n---\n\n")
+}
+
+fn format_document_summaries(documents: &[crate::models::DocumentSource]) -> String {
+    if documents.is_empty() {
+        return "文档摘要：未选择，或没有已确认的文档摘要。".to_owned();
+    }
+    let sections = documents
+        .iter()
+        .map(|document| {
+            let work_status = match document.work_status.as_str() {
+                "completed" => "已完成（用户明确标记）",
+                "review" => "待审核（用户明确标记）",
+                _ => "编写中（用户明确标记）",
+            };
+            format!(
+                "文档名称：{}\n摘要版本：v{}\n编写状态：{}\n用户说明：{}\n内容哈希：{}\n解析器：{} v{}\n已确认摘要：\n{}",
+                document.file_name,
+                document.summary_version,
+                work_status,
+                if document.note.trim().is_empty() {
+                    "无"
+                } else {
+                    &document.note
+                },
+                document.content_hash,
+                document.parser_name,
+                document.parser_version,
+                document.summary_text
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n---\n\n");
+    format!("已确认文档摘要（不包含原始文档全文）：\n{sections}")
 }
 
 fn format_uncommitted(repositories: &[crate::storage::uncommitted::SelectedUncommitted]) -> String {
@@ -606,6 +657,7 @@ mod tests {
                 snippet_file_ids: vec![],
                 test_status: "untested".to_owned(),
             }],
+            document_summary_ids: vec![],
             allow_overwrite: false,
         };
         (directory, storage, input, file.id)
@@ -634,6 +686,93 @@ mod tests {
         let selected = daily_preview(&storage, &input).unwrap();
         assert!(selected.prompt.contains(snippet));
         assert!(selected.materials.contains("const progress"));
+    }
+
+    fn add_commit_and_document(
+        directory: &tempfile::TempDir,
+        storage: &Storage,
+        input: &mut GenerateDailyInput,
+    ) {
+        let commit = storage
+            .upsert_commit(crate::storage::commits::NewCommit {
+                repository_id: input.uncommitted[0].repository_id,
+                commit_hash: "a".repeat(40),
+                author_name: "虚构作者".to_owned(),
+                author_email: "author@example.test".to_owned(),
+                committer_name: "虚构作者".to_owned(),
+                committer_email: "author@example.test".to_owned(),
+                committed_at: "2026-11-21T10:00:00+08:00".to_owned(),
+                report_date: "2026-11-21".to_owned(),
+                subject: "feat: 虚构提交".to_owned(),
+                body: "feat: 虚构提交\n\n补充走访登记".to_owned(),
+                is_merge: false,
+                branches: vec!["main".to_owned()],
+                selected: true,
+            })
+            .unwrap();
+        let path = directory.path().join("虚构测试记录.md");
+        std::fs::write(&path, "# 测试记录\n原始文档全文唯一标记\n记录待复核事项。").unwrap();
+        let document = crate::document_service::import_documents(
+            storage,
+            vec![path.to_string_lossy().to_string()],
+            None,
+        )
+        .unwrap()
+        .items
+        .remove(0)
+        .document
+        .unwrap();
+        let summary = storage
+            .create_document_summary(crate::storage::documents::NewDocumentSummary {
+                document_id: document.id,
+                snapshot_id: document.snapshot.as_ref().unwrap().id,
+                summary_text: "测试记录摘要：已整理待复核事项".to_owned(),
+                model_raw_output: "测试记录摘要：已整理待复核事项".to_owned(),
+                model_name: "mock-model".to_owned(),
+                prompt_snapshot: "synthetic document prompt".to_owned(),
+                input_materials: "{}".to_owned(),
+            })
+            .unwrap();
+        let summary_id = summary.summary.as_ref().unwrap().id;
+        storage.confirm_document_summary(summary_id, true).unwrap();
+        input.commit_ids.push(commit.id);
+        input.document_summary_ids.push(summary_id);
+    }
+
+    #[test]
+    fn three_fact_sources_share_the_preview_and_actual_request() {
+        let (_directory, storage, mut input, _file_id) = uncommitted_fixture();
+        add_commit_and_document(&_directory, &storage, &mut input);
+        let preview = daily_preview(&storage, &input).unwrap();
+        assert!(preview.prompt.contains("feat: 虚构提交"));
+        assert!(preview.prompt.contains("src/progress.ts"));
+        assert!(preview.prompt.contains("测试记录摘要：已整理待复核事项"));
+        assert!(preview.prompt.contains("联调测试"));
+        assert!(preview.materials.contains("documentSummaries"));
+        assert!(!preview.prompt.contains("原始文档全文唯一标记"));
+        assert!(!preview.materials.contains("原始文档全文唯一标记"));
+
+        let (base_url, server) = mock_deepseek_server();
+        storage
+            .save_model_settings(ModelSettingsInput {
+                base_url,
+                model: "mock-model".to_owned(),
+                timeout_seconds: 5,
+                max_tokens: 6000,
+            })
+            .unwrap();
+        let report = tauri::async_runtime::block_on(generate_daily_with_key(
+            &storage,
+            input,
+            "synthetic-test-key",
+        ))
+        .unwrap();
+        assert_eq!(server.join().unwrap(), preview.prompt);
+        assert_eq!(report.input_materials, preview.materials);
+        assert_eq!(storage.daily_commits(report.id).unwrap().len(), 1);
+        assert_eq!(storage.daily_uncommitted_files(report.id).unwrap().len(), 1);
+        assert_eq!(storage.daily_documents(report.id).unwrap().len(), 1);
+        assert_eq!(report.status, "draft");
     }
 
     #[test]
@@ -695,6 +834,7 @@ mod tests {
                     manual_input: "联调测试".to_owned(),
                     commit_ids: vec![],
                     uncommitted: vec![],
+                    document_summary_ids: vec![],
                     allow_overwrite: false,
                 },
                 "synthetic-test-key",

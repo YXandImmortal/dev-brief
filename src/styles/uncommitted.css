@@ -1,6 +1,6 @@
-.uncommitted-picker .card-heading { margin-bottom: 12px; }
+.uncommitted-picker .app-card-heading { margin-bottom: 12px; }
 .uncommitted-policy { display: flex; flex-wrap: wrap; gap: 7px 14px; padding: 10px 12px; color: #557069; font-size: 11px; line-height: 1.6; background: #f1f6f5; border-radius: 7px; }
-.uncommitted-picker .message { margin-top: 12px; }
+.uncommitted-picker .app-alert { margin-top: 12px; }
 .uncommitted-repository + .uncommitted-repository { margin-top: 18px; padding-top: 16px; border-top: 1px solid #dce6e5; }
 .uncommitted-repository-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 16px 0 8px; }
 .uncommitted-repository-heading h4 { margin: 0; color: #365c56; font-size: 14px; }
@@ -18,7 +18,8 @@
 .lines-added { color: #2c8466; }
 .lines-deleted { color: #ad6864; }
 .snippet-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; margin: 6px 0 0 20px; }
-.snippet-controls .text-button { padding: 4px 7px; font-size: 11px; }
+.snippet-controls .app-button { padding: 4px 7px; font-size: 11px; }
+.test-status-field .app-field-label { font-size: 11px; }
 .snippet-send-checkbox { display: inline-flex; align-items: center; gap: 6px; color: #2f7465; font-size: 11px; }
 .snippet-reason { margin: 4px 0 0 27px; color: #8b7b60; font-size: 11px; line-height: 1.6; }
 .snippet-details { margin: 8px 0 0 25px; color: #5e787f; font-size: 11px; }
@@ -27,8 +28,8 @@
 .snippet-details pre { max-height: 300px; padding: 12px; overflow: auto; color: #304c55; font-family: "Cascadia Code", monospace; font-size: 11px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f7f8; border: 1px solid #dfe7e9; border-radius: 7px; }
 .uncommitted-footnote { margin-bottom: 0; padding-top: 14px; border-top: 1px solid #e4ebec; }
 .fact-tabs { margin: 0 0 14px; padding-bottom: 0; border-bottom: 0; }
-.fact-tabs .tab-button { border-color: #d9e3e5; background: #f8fafb; }
-.fact-tabs .tab-button.active { background: #eaf5f2; }
+.fact-tabs .app-tab { border-color: #d9e3e5; background: #f8fafb; }
+.fact-tabs .app-tab.active { background: #eaf5f2; }
 @media (max-width: 700px) {
   .uncommitted-repository-heading { flex-direction: column; }
   .test-status-field, .test-status-field select { width: 100%; max-width: none; }

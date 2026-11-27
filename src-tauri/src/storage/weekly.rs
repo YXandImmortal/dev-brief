@@ -445,6 +445,7 @@ mod tests {
                 content: format!("{date} 的工作"),
                 commit_ids: vec![],
                 uncommitted: vec![],
+                document_summary_ids: vec![],
             })
             .unwrap();
         if archived {
