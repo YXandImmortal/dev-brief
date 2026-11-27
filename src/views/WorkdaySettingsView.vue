@@ -7,6 +7,10 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppInput from '../components/AppInput.vue'
+import AppDatePicker from '../components/AppDatePicker.vue'
+import AppSelect from '../components/AppSelect.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
 import { getErrorMessage } from '../services/command'
 import {
   deleteWorkdayOverride,
@@ -151,17 +155,16 @@ onMounted(load)
           </AppButton>
         </template>
         <div class="weekday-settings">
-          <label
+          <AppCheckbox
             v-for="(_, index) in weekdayNames"
             :key="index"
             class="checkbox-field"
+            size="small"
+            :model-value="settings.weekdays.includes(index + 1)"
+            @update:model-value="toggleWeekday(index + 1, $event)"
           >
-            <input
-              type="checkbox"
-              :checked="settings.weekdays.includes(index + 1)"
-              @change="toggleWeekday(index + 1, ($event.target as HTMLInputElement).checked)"
-            >{{ weekdayNames[index] }}
-          </label>
+            {{ weekdayNames[index] }}
+          </AppCheckbox>
         </div>
       </AppCard>
 
@@ -170,47 +173,49 @@ onMounted(load)
         description="节假日/调休优先于常规工作日；临时加班只作用于所选日期。"
       >
         <form
-          class="form-grid three-columns"
+          class="form-grid three-columns workday-override-form"
           @submit.prevent="submitOverride"
         >
           <AppField
             for="override-date"
             label="日期"
           >
-            <input
+            <AppDatePicker
               id="override-date"
               v-model="form.date"
               type="date"
               required
-            >
+            />
           </AppField>
           <AppField
             for="override-kind"
             label="例外类型"
           >
-            <select
+            <AppSelect
               id="override-kind"
               v-model="form.kind"
             >
-              <option value="overtime">
-                临时加班
-              </option>
-              <option value="holiday">
-                节假日/调休
-              </option>
-            </select>
+              <el-option
+                value="overtime"
+                label="临时加班"
+              />
+              <el-option
+                value="holiday"
+                label="节假日/调休"
+              />
+            </AppSelect>
           </AppField>
           <AppField
             for="override-reason"
             label="原因（可选）"
           >
-            <input
+            <AppInput
               id="override-reason"
               v-model="form.reason"
               type="text"
               maxlength="200"
               placeholder="例如 项目验证、法定节假日"
-            >
+            />
           </AppField>
           <div class="form-actions full-width">
             <AppButton

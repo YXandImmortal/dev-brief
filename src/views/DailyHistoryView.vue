@@ -7,6 +7,8 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppModal from '../components/AppModal.vue'
+import AppDatePicker from '../components/AppDatePicker.vue'
+import AppSelect from '../components/AppSelect.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
 import { listDailyCommits, listDailyDocuments, listDailyReports, listReportVersions } from '../services/reportService'
@@ -132,23 +134,30 @@ onMounted(load)
     >
       <aside class="history-list-card">
         <div class="history-filters">
-          <select
+          <AppSelect
             v-model="statusFilter"
+            size="small"
             aria-label="按状态筛选"
           >
-            <option value="all">
-              全部状态
-            </option><option value="draft">
-              草稿
-            </option><option value="archived">
-              已归档
-            </option>
-          </select>
-          <input
+            <el-option
+              value="all"
+              label="全部状态"
+            />
+            <el-option
+              value="draft"
+              label="草稿"
+            />
+            <el-option
+              value="archived"
+              label="已归档"
+            />
+          </AppSelect>
+          <AppDatePicker
             v-model="monthFilter"
+            size="small"
             type="month"
             aria-label="按月份筛选"
-          >
+          />
         </div>
         <button
           v-for="report in filteredReports"

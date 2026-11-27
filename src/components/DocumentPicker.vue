@@ -6,6 +6,10 @@ import AppButton from './AppButton.vue'
 import AppCard from './AppCard.vue'
 import AppEmptyState from './AppEmptyState.vue'
 import AppField from './AppField.vue'
+import AppFormRow from './AppFormRow.vue'
+import AppInput from './AppInput.vue'
+import AppSelect from './AppSelect.vue'
+import AppTextarea from './AppTextarea.vue'
 import AppModal from './AppModal.vue'
 import { formatDateTime } from '../domain/date'
 import { replaceDocument, selectedDocumentSummaryIds } from '../domain/documents'
@@ -329,25 +333,27 @@ defineExpose({ flushPending })
         已纳入 {{ selectedCount }} 份摘要
       </AppBadge>
     </template>
-    <div class="document-import-toolbar">
+    <AppFormRow class="document-import-toolbar">
       <AppField
         for="document-text-encoding"
         label="文本编码"
         class="document-encoding-field"
       >
-        <select
+        <AppSelect
           id="document-text-encoding"
           v-model="textEncoding"
           :disabled="disabled || busy"
           aria-label="TXT 和 Markdown 文本编码"
         >
-          <option value="utf-8">
-            UTF-8（默认）
-          </option>
-          <option value="gb18030">
-            GB18030（显式选择）
-          </option>
-        </select>
+          <el-option
+            value="utf-8"
+            label="UTF-8（默认）"
+          />
+          <el-option
+            value="gb18030"
+            label="GB18030（显式选择）"
+          />
+        </AppSelect>
       </AppField>
       <AppButton
         variant="primary"
@@ -358,7 +364,7 @@ defineExpose({ flushPending })
         {{ importing ? '正在解析…' : '选择并解析文档' }}
       </AppButton>
       <span>支持 .docx / .md / .txt，不支持旧 DOC、PDF 或扫描件。</span>
-    </div>
+    </AppFormRow>
     <AppAlert
       v-if="errorMessage"
       tone="error"
@@ -446,36 +452,37 @@ defineExpose({ flushPending })
           快照与摘要历史
         </AppButton>
       </div>
-      <div class="document-status-grid">
+      <AppFormRow class="document-status-grid">
         <AppField
           :for="`document-status-${document.id}`"
           label="编写状态"
         >
-          <select
+          <AppSelect
             :id="`document-status-${document.id}`"
             v-model="statusDrafts[document.id]"
             :disabled="disabled || busy"
           >
-            <option
+            <el-option
               v-for="(label, status) in DOCUMENT_WORK_STATUS_LABELS"
               :key="status"
               :value="status"
+              :label="label"
             >
               {{ label }}
-            </option>
-          </select>
+            </el-option>
+          </AppSelect>
         </AppField>
         <AppField
           :for="`document-note-${document.id}`"
           label="用户补充说明"
         >
-          <input
+          <AppInput
             :id="`document-note-${document.id}`"
             v-model="noteDrafts[document.id]"
             maxlength="2000"
             :disabled="disabled || busy"
             placeholder="例如：已与产品核对范围，联调记录仍待补充"
-          >
+          />
         </AppField>
         <AppButton
           :disabled="disabled || busy"
@@ -483,7 +490,7 @@ defineExpose({ flushPending })
         >
           保存状态与说明
         </AppButton>
-      </div>
+      </AppFormRow>
       <template v-if="document.summary">
         <AppField
           :for="`document-summary-${document.id}`"
@@ -491,7 +498,7 @@ defineExpose({ flushPending })
           :help="`${savingIds.includes(document.id) ? '正在保存…' : dirtyIds.includes(document.id) ? '有未保存修改' : '编辑后自动保存；修改或状态变化后需要重新确认。'} 编写状态：${DOCUMENT_WORK_STATUS_LABELS[document.summary.workStatus]}。`"
           class="document-summary-field"
         >
-          <textarea
+          <AppTextarea
             :id="`document-summary-${document.id}`"
             v-model="drafts[document.id]"
             rows="7"

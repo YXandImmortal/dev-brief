@@ -1,5 +1,4 @@
 .header-actions, .scan-toolbar, .generation-bar, .preview-meta, .key-form { display: flex; align-items: center; gap: 12px; }
-.date-input { min-height: 38px; padding: 7px 10px; color: #2c424b; background: #fff; border: 1px solid #cbd6da; border-radius: 7px; }
 .scan-toolbar, .generation-bar { justify-content: space-between; margin-bottom: 16px; padding: 13px 16px; background: #eaf3f2; border: 1px solid #d4e5e1; border-radius: 9px; }
 .generation-bar { margin: 20px 0; background: #f0f5f7; border-color: #dce5e9; }
 .scan-toolbar p, .generation-bar p { margin: 0; color: #527069; font-size: 12px; line-height: 1.6; }

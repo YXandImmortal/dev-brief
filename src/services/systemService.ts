@@ -1,8 +1,21 @@
 import { open, save } from '@tauri-apps/plugin-dialog'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { command, isStylePreview, requireDesktopBackend, withPreviewOsFallback } from './command'
 import type { OperationResult } from '../types/settings'
 import { toLocalDateKey } from '../domain/date'
+
+export async function openExternalUrl(url: string): Promise<void> {
+  requireDesktopBackend()
+  if (new URL(url).protocol !== 'https:') {
+    throw { code: 'unsupported_external_url', message: '仅支持通过系统浏览器打开 HTTPS 页面。' }
+  }
+  try {
+    await openUrl(url)
+  } catch {
+    throw { code: 'open_external_url_failed', message: '无法打开外部页面，请检查系统默认浏览器设置。' }
+  }
+}
 
 export async function copyText(content: string): Promise<void> {
   if (isStylePreview()) {

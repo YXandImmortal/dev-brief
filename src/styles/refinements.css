@@ -116,12 +116,10 @@ summary:focus-visible {
   white-space: nowrap;
 }
 
-.preview-banner select {
-  padding: 4px 7px;
+.preview-banner .app-select {
   color: inherit;
   background: #ffffff;
-  border: 1px solid #d8c693;
-  border-radius: var(--radius-sm);
+  border-color: #d8c693;
 }
 
 .modal-backdrop {

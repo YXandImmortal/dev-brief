@@ -7,6 +7,10 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppFormRow from '../components/AppFormRow.vue'
+import AppDatePicker from '../components/AppDatePicker.vue'
+import AppTextarea from '../components/AppTextarea.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
 import AppTabs from '../components/AppTabs.vue'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
@@ -120,7 +124,8 @@ async function changeKind(nextKind: WeeklyKind) {
   await loadWeekly()
 }
 
-async function changeWeek() {
+async function changeWeek(value?: string) {
+  if (value) weekStart.value = value
   weekStart.value = mondayOfWeek(weekStart.value)
   if (dirty.value) await persistWeekly()
   await loadWeekly()
@@ -360,13 +365,13 @@ onMounted(() => {
             label="选择报告周（自动对齐周一）"
             class="week-field"
           >
-            <input
+            <AppDatePicker
               id="week-start"
               v-model="weekStart"
               type="date"
               :disabled="saving || generating"
               @change="changeWeek"
-            >
+            />
           </AppField>
           <div class="header-actions">
             <AppBadge
@@ -384,18 +389,16 @@ onMounted(() => {
           周期：{{ report?.weekStart }} 至 {{ report?.weekEnd }}，已选 {{ selectedCount }} 天归档日报。
         </p>
         <div class="coverage-grid">
-          <label
+          <AppCheckbox
             v-for="day in coverage"
             :key="day.date"
             class="coverage-day"
             :class="[day.status, { 'rest-day': !day.isWorkday, 'overtime-day': day.overrideKind === 'overtime' }]"
+            size="small"
+            :model-value="day.selected"
+            :disabled="day.status !== 'archived' || generating"
+            @update:model-value="toggleDay(day, $event)"
           >
-            <input
-              type="checkbox"
-              :checked="day.selected"
-              :disabled="day.status !== 'archived' || generating"
-              @change="toggleDay(day, ($event.target as HTMLInputElement).checked)"
-            >
             <span>{{ day.date.slice(5) }}</span>
             <strong>{{ day.status === 'archived' ? (day.selected ? '已选' : '已排除') : day.status === 'draft' ? '未归档' : '缺失' }}</strong>
             <small
@@ -406,7 +409,7 @@ onMounted(() => {
               v-else-if="!day.isWorkday"
               class="rest-label"
             >休息日</small>
-          </label>
+          </AppCheckbox>
         </div>
       </AppCard>
 
@@ -416,7 +419,7 @@ onMounted(() => {
             for="weekly-manual-input"
             label="本周补充（会议、联调、学习、问题处理等）"
           >
-            <textarea
+            <AppTextarea
               id="weekly-manual-input"
               v-model="manualInput"
               rows="4"
@@ -429,7 +432,7 @@ onMounted(() => {
             label="下周计划（仅采用手工输入）"
             class="weekly-plan"
           >
-            <textarea
+            <AppTextarea
               id="next-week-plan"
               v-model="nextWeekPlan"
               rows="4"
@@ -438,21 +441,25 @@ onMounted(() => {
             />
           </AppField>
         </div>
-        <div class="generation-bar">
+        <AppFormRow
+          class="generation-bar"
+          align="center"
+        >
           <p>发送前可检查所选日报、补充内容、计划和模板。</p>
           <AppButton
             variant="primary"
+            size="large"
             :disabled="generating || saving"
             @click="openPreview"
           >
             预览并生成{{ kindLabel }}
           </AppButton>
-        </div>
+        </AppFormRow>
         <AppField
           for="weekly-content"
           label="周报草稿"
         >
-          <textarea
+          <AppTextarea
             id="weekly-content"
             v-model="content"
             class="report-editor"
@@ -497,6 +504,7 @@ onMounted(() => {
             </AppButton>
             <AppButton
               variant="primary"
+              size="large"
               :disabled="!canArchive"
               :loading="archiving"
               @click="archive"

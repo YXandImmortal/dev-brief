@@ -6,7 +6,7 @@
 .uncommitted-repository-heading h4 { margin: 0; color: #365c56; font-size: 14px; }
 .uncommitted-repository-heading p { margin: 4px 0 0; color: #7b8b90; font-size: 11px; line-height: 1.6; }
 .test-status-field { display: flex; flex-shrink: 0; flex-direction: column; gap: 5px; color: #5a7079; font-size: 11px; }
-.test-status-field select { max-width: 172px; min-height: 34px; padding: 6px 8px; color: #38515a; background: #fff; border: 1px solid #c6d5d9; border-radius: 6px; }
+.test-status-field select { max-width: 172px; }
 .test-status-note { padding: 8px 10px; color: #785b29; font-size: 11px; line-height: 1.6; background: #fff8e7; border-radius: 6px; }
 .uncommitted-file { padding: 12px 0; border-top: 1px solid #edf0f2; }
 .uncommitted-file-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
@@ -18,7 +18,6 @@
 .lines-added { color: #2c8466; }
 .lines-deleted { color: #ad6864; }
 .snippet-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; margin: 6px 0 0 20px; }
-.snippet-controls .app-button { padding: 4px 7px; font-size: 11px; }
 .test-status-field .app-field-label { font-size: 11px; }
 .snippet-send-checkbox { display: inline-flex; align-items: center; gap: 6px; color: #2f7465; font-size: 11px; }
 .snippet-reason { margin: 4px 0 0 27px; color: #8b7b60; font-size: 11px; line-height: 1.6; }

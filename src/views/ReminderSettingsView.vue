@@ -6,6 +6,11 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppInput from '../components/AppInput.vue'
+import AppTimePicker from '../components/AppTimePicker.vue'
+import AppSelect from '../components/AppSelect.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
+import AppSwitch from '../components/AppSwitch.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
@@ -86,8 +91,7 @@ async function save(rule: ReminderRule) {
   }
 }
 
- async function toggleAutostart(event: Event) {
-  const enabled = (event.target as HTMLInputElement).checked
+async function toggleAutostart(enabled: boolean) {
   try {
     autostart.value = await setAutostartEnabled(enabled)
     successMessage.value = previewMode
@@ -149,11 +153,13 @@ onMounted(load)
         title="常驻与启动"
         description="关闭主窗口会最小化到托盘，托盘菜单提供“退出 DevBrief”。"
       >
-        <label class="checkbox-field"><input
-          type="checkbox"
-          :checked="autostart"
-          @change="toggleAutostart"
-        >开机时以当前用户启动 DevBrief</label>
+        <AppSwitch
+          :model-value="autostart"
+          class="checkbox-field"
+          @update:model-value="toggleAutostart"
+        >
+          开机时以当前用户启动 DevBrief
+        </AppSwitch>
         <div class="form-actions">
           <AppButton
             :loading="testing"
@@ -174,10 +180,13 @@ onMounted(load)
         :description="rule.kind === 'daily' ? '按工作日和下班时间提前提醒。' : '按独立每周截止日和提前量提醒。'"
       >
         <template #actions>
-          <label class="switch-label"><input
+          <AppSwitch
             v-model="rule.enabled"
-            type="checkbox"
-          >{{ rule.enabled ? '启用' : '停用' }}</label>
+            class="switch-label"
+            size="small"
+          >
+            {{ rule.enabled ? '启用' : '停用' }}
+          </AppSwitch>
         </template>
         <div class="reminder-form">
           <div
@@ -195,47 +204,49 @@ onMounted(load)
             :for="`${rule.kind}-weekday`"
             label="每周截止日"
           >
-            <select
+            <AppSelect
               :id="`${rule.kind}-weekday`"
               v-model.number="rule.weekdays[0]"
             >
-              <option
+              <el-option
                 v-for="(_, index) in weekdayNames"
                 :key="index"
                 :value="index + 1"
+                :label="weekdayNames[index]"
               >
                 {{ weekdayNames[index] }}
-              </option>
-            </select>
+              </el-option>
+            </AppSelect>
           </AppField>
           <AppField
             :for="`${rule.kind}-time`"
             :label="rule.kind === 'daily' ? '下班时间' : '截止时间'"
           >
-            <input
+            <AppTimePicker
               :id="`${rule.kind}-time`"
               v-model="rule.timeOfDay"
-              type="time"
               required
-            >
+            />
           </AppField>
           <AppField
             :for="`${rule.kind}-advance`"
             label="提前量（分钟）"
           >
-            <input
+            <AppInput
               :id="`${rule.kind}-advance`"
               v-model.number="rule.advanceMinutes"
               type="number"
               min="0"
               max="1440"
               required
-            >
+            />
           </AppField>
-          <label class="checkbox-field"><input
+          <AppCheckbox
             v-model="rule.catchUp"
-            type="checkbox"
-          >允许启动或唤醒后的补提醒</label>
+            class="checkbox-field"
+          >
+            允许启动或唤醒后的补提醒
+          </AppCheckbox>
         </div>
         <div class="form-actions">
           <AppButton

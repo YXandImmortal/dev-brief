@@ -1,4 +1,7 @@
-.reminder-form { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px 16px; align-items: end; }
+.reminder-form { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 14px 16px; align-items: start; }
+.reminder-form > .checkbox-field { grid-column: 1 / -1; justify-self: start; }
+.workday-override-form { align-items: start; }
+
 .weekday-selector { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
 .weekday-selector > span { color: #3d4d55; font-size: 12px; font-weight: 600; }
 .database-path { display: block; padding: 12px; overflow-wrap: anywhere; color: #355b55; font-size: 12px; background: #f4f7f7; border-radius: 7px; }

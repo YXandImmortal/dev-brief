@@ -6,6 +6,8 @@ import AppButton from './AppButton.vue'
 import AppCard from './AppCard.vue'
 import AppEmptyState from './AppEmptyState.vue'
 import AppField from './AppField.vue'
+import AppSelect from './AppSelect.vue'
+import AppCheckbox from './AppCheckbox.vue'
 import { formatDateTime } from '../domain/date'
 import {
   CHANGE_KIND_LABELS,
@@ -179,20 +181,21 @@ function disabledReason(file: UncommittedFile): string | null {
             label="测试状态"
             class="test-status-field"
           >
-            <select
+            <AppSelect
               :id="`uncommitted-test-${item.snapshot.repositoryId}`"
-              :value="item.snapshot.testStatus"
+              :model-value="item.snapshot.testStatus"
               :disabled="disabled || saving"
-              @change="changeTestStatus(item.snapshot!, ($event.target as HTMLSelectElement).value as TestStatus)"
+              @update:model-value="changeTestStatus(item.snapshot!, $event as TestStatus)"
             >
-              <option
+              <el-option
                 v-for="(label, status) in TEST_STATUS_LABELS"
                 :key="status"
                 :value="status"
+                :label="label"
               >
                 {{ label }}
-              </option>
-            </select>
+              </el-option>
+            </AppSelect>
           </AppField>
         </div>
         <p
@@ -211,15 +214,16 @@ function disabledReason(file: UncommittedFile): string | null {
             class="uncommitted-file"
           >
             <div class="uncommitted-file-heading">
-              <label class="uncommitted-file-select">
-                <input
-                  type="checkbox"
-                  :checked="file.selected"
+              <div class="uncommitted-file-select">
+                <AppCheckbox
+                  size="small"
+                  :model-value="file.selected"
                   :disabled="disabled || saving || file.isSensitive || file.isBinary"
-                  @change="changeMetadata(item.snapshot!, file.id, ($event.target as HTMLInputElement).checked)"
-                >
+                  :aria-label="`选择文件 ${file.path}`"
+                  @update:model-value="changeMetadata(item.snapshot!, file.id, $event)"
+                />
                 <code>{{ file.path }}</code>
-              </label>
+              </div>
               <span class="file-change-kind">{{ CHANGE_KIND_LABELS[file.changeKind] }}</span>
             </div>
             <div class="uncommitted-file-meta">
@@ -236,24 +240,23 @@ function disabledReason(file: UncommittedFile): string | null {
             >
               <AppButton
                 variant="text"
+                size="small"
                 :loading="loadingIds.includes(file.id)"
                 :disabled="disabled || busy"
                 @click="loadSnippet(item.snapshot!, file)"
               >
                 {{ loadingIds.includes(file.id) ? '正在读取…' : file.snippet ? '重新读取片段' : '查看代码片段' }}
               </AppButton>
-              <label
+              <AppCheckbox
                 v-if="file.snippet"
                 class="snippet-send-checkbox"
+                size="small"
+                :model-value="file.includeInPrompt"
+                :disabled="disabled || saving || !!disabledReason(file)"
+                @update:model-value="changeSnippet(item.snapshot!, file.id, $event)"
               >
-                <input
-                  type="checkbox"
-                  :checked="file.includeInPrompt"
-                  :disabled="disabled || saving || !!disabledReason(file)"
-                  @change="changeSnippet(item.snapshot!, file.id, ($event.target as HTMLInputElement).checked)"
-                >
                 发送此片段
-              </label>
+              </AppCheckbox>
             </div>
             <p
               v-if="!file.isSensitive && !file.isBinary && file.changeKind !== 'conflicted' && disabledReason(file)"

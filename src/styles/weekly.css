@@ -1,6 +1,8 @@
 .week-field { width: 230px; }
 .coverage-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
 .coverage-day { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; color: #76858b; font-size: 11px; background: #f5f7f8; border: 1px solid #e1e7e9; border-radius: 7px; }
+.coverage-day.app-choice { height: auto; min-height: 76px; }
+.coverage-day .app-choice-label { display: flex; flex-direction: column; gap: 6px; align-items: center; }
 .coverage-day.archived { color: #2d6c5f; background: #eff8f5; border-color: #c4dfd7; }
 .coverage-day.draft { color: #806022; background: #fff8e8; border-color: #ecddb6; }
 .coverage-day strong { font-size: 11px; font-weight: 600; }

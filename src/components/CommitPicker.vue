@@ -4,6 +4,7 @@ import AppAlert from './AppAlert.vue'
 import AppBadge from './AppBadge.vue'
 import AppCard from './AppCard.vue'
 import AppEmptyState from './AppEmptyState.vue'
+import AppCheckbox from './AppCheckbox.vue'
 import { formatDateTime } from '../domain/date'
 import type { CommitSnapshot, RepositoryScanResult } from '../types/git'
 
@@ -70,17 +71,18 @@ function toggle(commitId: number, checked: boolean) {
         class="commit-group"
       >
         <h4>{{ group.alias }}</h4>
-        <label
+        <div
           v-for="commit in group.commits"
           :key="commit.id"
           class="commit-row"
         >
-          <input
-            type="checkbox"
-            :checked="selectedIds.includes(commit.id)"
+          <AppCheckbox
+            size="small"
+            :model-value="selectedIds.includes(commit.id)"
             :disabled="disabled"
-            @change="toggle(commit.id, ($event.target as HTMLInputElement).checked)"
-          >
+            :aria-label="`选择提交 ${commit.subject}`"
+            @update:model-value="toggle(commit.id, $event)"
+          />
           <div class="commit-content">
             <div class="commit-title">
               <strong>{{ commit.subject }}</strong>
@@ -100,7 +102,7 @@ function toggle(commitId: number, checked: boolean) {
               <pre>{{ commit.body }}</pre>
             </details>
           </div>
-        </label>
+        </div>
       </div>
     </template>
     <AppEmptyState

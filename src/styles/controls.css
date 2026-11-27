@@ -1,0 +1,237 @@
+:root {
+  --control-current-radius: 7px;
+}
+
+.app-control--small,
+.app-form-row--small,
+.app-field--small {
+  --control-current-height: var(--control-height-small);
+  --control-current-font-size: var(--control-font-size-small);
+  --control-current-padding-block: var(--control-padding-block-small);
+  --control-current-padding-inline: var(--control-padding-inline-small);
+  --control-current-button-inline: var(--control-button-inline-small);
+  --control-current-gap: var(--control-gap-small);
+  --control-current-icon-size: var(--control-icon-size-small);
+  --choice-current-indicator: var(--choice-indicator-small);
+  --control-current-radius: 6px;
+}
+
+.app-control--default,
+.app-form-row--default,
+.app-field--default {
+  --control-current-height: var(--control-height-default);
+  --control-current-font-size: var(--control-font-size-default);
+  --control-current-padding-block: var(--control-padding-block-default);
+  --control-current-padding-inline: var(--control-padding-inline-default);
+  --control-current-button-inline: var(--control-button-inline-default);
+  --control-current-gap: var(--control-gap-default);
+  --control-current-icon-size: var(--control-icon-size-default);
+  --choice-current-indicator: var(--choice-indicator-default);
+  --control-current-radius: 7px;
+}
+
+.app-control--large,
+.app-form-row--large,
+.app-field--large {
+  --control-current-height: var(--control-height-large);
+  --control-current-font-size: var(--control-font-size-large);
+  --control-current-padding-block: var(--control-padding-block-large);
+  --control-current-padding-inline: var(--control-padding-inline-large);
+  --control-current-button-inline: var(--control-button-inline-large);
+  --control-current-gap: var(--control-gap-large);
+  --control-current-icon-size: var(--control-icon-size-large);
+  --choice-current-indicator: var(--choice-indicator-large);
+  --control-current-radius: 8px;
+}
+
+.app-control {
+  height: var(--control-current-height);
+  min-height: 0;
+  margin: 0;
+  font-size: var(--control-current-font-size);
+  border-radius: var(--control-current-radius);
+  transition: border-color var(--transition-fast), background-color var(--transition-fast), box-shadow var(--transition-fast), color var(--transition-fast);
+}
+
+.app-control.app-input,
+.app-control.app-select,
+.app-control.app-textarea {
+  width: 100%;
+  min-width: 0;
+  padding: var(--control-current-padding-block) var(--control-current-padding-inline);
+  color: var(--color-text);
+  line-height: 1.5;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-strong);
+  outline: none;
+  color-scheme: light;
+}
+
+.app-control.app-input::placeholder,
+.app-control.app-textarea::placeholder {
+  color: var(--color-text-muted);
+}
+
+.app-control.app-textarea {
+  display: block;
+  height: auto;
+  line-height: var(--line-height-relaxed);
+  resize: vertical;
+}
+
+.app-button.app-control {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: var(--control-current-gap);
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--control-current-padding-block) var(--control-current-button-inline);
+  font-size: var(--control-current-font-size);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.app-button.app-control .app-button-spinner {
+  width: var(--control-current-icon-size);
+  height: var(--control-current-icon-size);
+}
+
+.app-button.app-control .app-button-content {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.app-control.app-input:focus-visible,
+.app-control.app-select:focus-visible,
+.app-control.app-textarea:focus-visible,
+.app-button.app-control:focus-visible {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px rgb(39 125 110 / 12%);
+  outline: none;
+}
+
+.app-control.is-error,
+.app-choice.is-error {
+  border-color: var(--color-danger);
+}
+
+.app-control:disabled,
+.app-choice.is-disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
+.app-field.app-control--small {
+  gap: 5px;
+}
+
+.app-field.app-control--large {
+  gap: 9px;
+}
+
+.app-choice {
+  position: relative;
+  display: inline-flex;
+  gap: var(--control-current-gap);
+  align-items: center;
+  min-width: 0;
+  height: var(--control-current-height);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--control-current-font-size);
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.app-choice input[type='checkbox'] {
+  flex-shrink: 0;
+  width: var(--choice-current-indicator);
+  height: var(--choice-current-indicator);
+  margin: 0;
+  accent-color: var(--color-brand);
+  cursor: pointer;
+}
+
+.app-choice input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.app-choice input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
+.app-choice-label:empty {
+  display: none;
+}
+
+.app-choice-label {
+  min-width: 0;
+}
+
+.app-switch input[type='checkbox'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.app-switch-track {
+  --switch-current-track-height: calc(var(--control-current-height) * .5);
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: calc(var(--control-current-height) * .9);
+  height: var(--switch-current-track-height);
+  background: #a7b8bd;
+  border-radius: 999px;
+  transition: background-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.app-switch-track::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc(var(--switch-current-track-height) - 4px);
+  height: calc(var(--switch-current-track-height) - 4px);
+  content: '';
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgb(23 35 45 / 20%);
+  transition: transform var(--transition-fast);
+}
+
+.app-switch input:checked + .app-switch-track {
+  background: var(--color-brand);
+}
+
+.app-switch input:checked + .app-switch-track::before {
+  transform: translateX(calc(var(--control-current-height) * .4));
+}
+
+.app-switch input:focus-visible + .app-switch-track {
+  box-shadow: 0 0 0 3px rgb(38 127 190 / 18%);
+}
+
+.app-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+  min-width: 0;
+}
+
+.app-form-row--start {
+  align-items: flex-start;
+}
+
+.app-form-row--center {
+  align-items: center;
+}
+
+.app-form-row--nowrap {
+  flex-wrap: nowrap;
+}

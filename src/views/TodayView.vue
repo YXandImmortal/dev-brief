@@ -7,6 +7,10 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppFormRow from '../components/AppFormRow.vue'
+import AppInput from '../components/AppInput.vue'
+import AppDatePicker from '../components/AppDatePicker.vue'
+import AppTextarea from '../components/AppTextarea.vue'
 import AppTabs from '../components/AppTabs.vue'
 import AppModal from '../components/AppModal.vue'
 import CommitPicker from '../components/CommitPicker.vue'
@@ -16,6 +20,7 @@ import { formatDateTime, toLocalDateKey } from '../domain/date'
 import { documentsForReport, selectedDocumentSummaryIds } from '../domain/documents'
 import { dailyUncommittedSelections, hasSelectedUncommitted, snippetTotals } from '../domain/uncommitted'
 import { hasArchivableContent } from '../domain/report'
+import { disableFutureLocalDate } from '../domain/picker'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import { scanGitCommits } from '../services/gitService'
 import {
@@ -179,7 +184,8 @@ async function loadReport() {
   }
 }
 
-async function changeDate() {
+async function changeDate(value?: string) {
+  if (value) reportDate.value = value
   if ((await documentPickerRef.value?.flushPending()) === false) return
   if (isDirty.value && loadState.value === 'ready') {
     await persistDraft()
@@ -434,13 +440,13 @@ onBeforeUnmount(clearSaveTimer)
         <p>提交、未提交修改和已确认文档摘要都是事实来源；其他工作可手工补充。</p>
       </div>
       <div class="header-actions">
-        <input
+        <AppDatePicker
           v-model="reportDate"
           class="date-input"
           type="date"
-          :max="toLocalDateKey(new Date())"
+          :disabled-date="disableFutureLocalDate"
           @change="changeDate"
-        >
+        />
         <AppBadge
           v-if="report"
           :tone="report.status === 'archived' ? 'success' : 'warning'"
@@ -477,13 +483,13 @@ onBeforeUnmount(clearSaveTimer)
           <p>如果今天确实工作，可以标记临时加班后再整理日报；该标记只作用于当前报告日期。</p>
         </div>
         <div class="overtime-actions">
-          <input
+          <AppInput
             v-model="overtimeReason"
             type="text"
             maxlength="200"
             placeholder="加班说明（可选）"
             :disabled="workdayBusy"
-          >
+          />
           <AppButton
             :loading="workdayBusy"
             @click="toggleOvertime"
@@ -544,7 +550,10 @@ onBeforeUnmount(clearSaveTimer)
             class="fact-tabs"
             @update:model-value="factTab = $event as FactTab"
           />
-          <div class="scan-toolbar">
+          <AppFormRow
+            class="scan-toolbar"
+            align="center"
+          >
             <p>{{ factTab === 'commits' ? '只读扫描本地分支，不修改仓库、索引或提交历史。' : factTab === 'uncommitted' ? '读取当前工作区快照；未跟踪文件单独处理，不上传完整 diff。' : '只读取主动选择的文档；先审核摘要，再纳入当前日报。' }}</p>
             <AppButton
               v-if="factTab !== 'documents'"
@@ -554,7 +563,7 @@ onBeforeUnmount(clearSaveTimer)
             >
               {{ factTab === 'commits' ? (scanning ? '正在扫描…' : '扫描当天提交') : (uncommittedScanning ? '正在扫描…' : '扫描未提交修改') }}
             </AppButton>
-          </div>
+          </AppFormRow>
           <div
             v-if="factTab === 'commits'"
             id="commits-panel"
@@ -609,7 +618,7 @@ onBeforeUnmount(clearSaveTimer)
               class="field-group"
             >
               <template #default="{ describedBy }">
-                <textarea
+                <AppTextarea
                   id="manual-input"
                   v-model="manualInput"
                   rows="5"
@@ -620,17 +629,21 @@ onBeforeUnmount(clearSaveTimer)
                 />
               </template>
             </AppField>
-            <div class="generation-bar">
+            <AppFormRow
+              class="generation-bar"
+              align="center"
+            >
               <p>已纳入 {{ selectedDocumentCount }} 份文档摘要；{{ uncommittedSnippetTotals.files ? `将发送 ${uncommittedSnippetTotals.files} 个已选代码片段` : '不发送代码片段' }}。日报不重复发送文档原文。</p>
               <AppButton
                 variant="primary"
+                size="large"
                 :loading="loadingPreview"
                 :disabled="busy || isSaving || scanning || uncommittedScanning"
                 @click="openPreview"
               >
                 {{ loadingPreview ? '正在组装…' : '预览并生成日报' }}
               </AppButton>
-            </div>
+            </AppFormRow>
             <AppField
               for="report-content"
               label="日报草稿"
@@ -638,7 +651,7 @@ onBeforeUnmount(clearSaveTimer)
               class="field-group"
             >
               <template #default="{ describedBy }">
-                <textarea
+                <AppTextarea
                   id="report-content"
                   v-model="content"
                   class="report-editor"
@@ -678,6 +691,7 @@ onBeforeUnmount(clearSaveTimer)
             <template #actions>
               <AppButton
                 variant="primary"
+                size="large"
                 :disabled="!canArchive"
                 :loading="isArchiving"
                 @click="archiveReport"

@@ -11,6 +11,11 @@
     "clipboard-manager:default",
     "clipboard-manager:allow-write-text",
     "notification:default",
-    "autostart:default"
+    "autostart:default",
+    "opener:allow-open-url",
+    {
+      "identifier": "opener:allow-default-urls",
+      "allow": [{ "url": "https://github.com/YXandImmortal/" }]
+    }
   ]
 }

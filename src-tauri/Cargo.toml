@@ -1,6 +1,6 @@
 [package]
 name = "devbrief"
-version = "0.2.0"
+version = "0.2.1"
 description = "A local-first work report assistant"
 edition = "2021"
 
@@ -30,6 +30,7 @@ tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"
 wait-timeout = "0.2.1"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
+tauri-plugin-opener = "2.7.3"
 
 [dev-dependencies]
 rcgen = "0.14.10"

@@ -7,6 +7,9 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppFormRow from '../components/AppFormRow.vue'
+import AppInput from '../components/AppInput.vue'
+import AppTextarea from '../components/AppTextarea.vue'
 import AppTabs from '../components/AppTabs.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import { testModelConnection } from '../services/reportService'
@@ -235,50 +238,50 @@ onMounted(load)
             for="model-base-url"
             label="API 基础地址"
           >
-            <input
+            <AppInput
               id="model-base-url"
               v-model="modelForm.baseUrl"
               type="url"
               required
               placeholder="https://api.deepseek.com"
-            >
+            />
           </AppField>
           <AppField
             for="model-name"
             label="模型名称"
           >
-            <input
+            <AppInput
               id="model-name"
               v-model="modelForm.model"
               type="text"
               required
-            >
+            />
           </AppField>
           <AppField
             for="model-timeout"
             label="超时时间（秒）"
           >
-            <input
+            <AppInput
               id="model-timeout"
               v-model.number="modelForm.timeoutSeconds"
               type="number"
               min="5"
               max="300"
               required
-            >
+            />
           </AppField>
           <AppField
             for="model-max-tokens"
             label="输出上限（tokens）"
           >
-            <input
+            <AppInput
               id="model-max-tokens"
               v-model.number="modelForm.maxTokens"
               type="number"
               min="256"
               max="16384"
               required
-            >
+            />
           </AppField>
           <p class="field-help full-width">
             推理内容也计入输出上限。默认 6000 tokens；遇到 finish_reason = length 时可适当提高。长报告建议将超时设置为 120 秒。
@@ -300,19 +303,19 @@ onMounted(load)
             </AppButton>
           </div>
         </form>
-        <div class="key-form">
+        <AppFormRow class="key-form">
           <AppField
             for="api-key"
             :label="modelForm.hasApiKey ? '替换 API Key' : 'API Key'"
           >
-            <input
+            <AppInput
               id="api-key"
               v-model="apiKey"
               type="password"
               autocomplete="new-password"
               placeholder="密钥仅用于保存，不会回显"
               @keydown.enter.prevent="submitApiKey"
-            >
+            />
           </AppField>
           <AppButton
             :loading="saving"
@@ -328,7 +331,7 @@ onMounted(load)
           >
             删除密钥
           </AppButton>
-        </div>
+        </AppFormRow>
       </AppCard>
 
       <AppCard
@@ -347,18 +350,18 @@ onMounted(load)
             label="模板名称"
             class="template-name"
           >
-            <input
+            <AppInput
               id="prompt-name"
               v-model="promptForm.name"
               type="text"
               required
-            >
+            />
           </AppField>
           <AppField
             for="prompt-content"
             label="模板内容"
           >
-            <textarea
+            <AppTextarea
               id="prompt-content"
               v-model="promptForm.content"
               class="prompt-editor"

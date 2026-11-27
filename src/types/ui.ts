@@ -1,3 +1,5 @@
+export type ControlSize = 'small' | 'default' | 'large'
+
 export interface AppTabItem<T extends string = string> {
   value: T
   label: string

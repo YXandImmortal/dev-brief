@@ -6,6 +6,8 @@
 @import './styles/weekly.css';
 @import './styles/settings.css';
 @import './styles/components.css';
+@import './styles/controls.css';
+@import './styles/element-panels.css';
 @import './styles/refinements.css';
 
 .history-layout {
@@ -24,21 +26,23 @@
 }
 
 .history-filters {
-  display: grid;
-  grid-template-columns: 1fr 1.2fr;
+  display: flex;
   gap: 8px;
   margin-bottom: 12px;
 }
 
-.history-filters select,
-.history-filters input {
+.history-filters > .app-select {
+  flex: 1 1 0;
+  width: 0;
   min-width: 0;
-  padding: 8px;
-  color: #4b6068;
-  background: #f8fafb;
-  border: 1px solid #d4dde0;
-  border-radius: 6px;
 }
+
+.history-filters > .app-date-picker {
+  flex: 1.2 1 0;
+  width: 0;
+  min-width: 0;
+}
+
 
 .daily-history-item {
   display: grid;

@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import { controlSizeClass } from '../domain/controlSize'
+import type { ControlSize } from '../types/ui'
+
 withDefaults(defineProps<{
   variant?: 'primary' | 'secondary' | 'danger' | 'text'
   type?: 'button' | 'submit'
+  size?: ControlSize
   disabled?: boolean
   loading?: boolean
 }>(), {
   variant: 'secondary',
   type: 'button',
+  size: undefined,
   disabled: false,
   loading: false,
 })
@@ -14,8 +19,8 @@ withDefaults(defineProps<{
 
 <template>
   <button
-    class="app-button"
-    :class="[`app-button--${variant}`, { 'is-loading': loading }]"
+    class="app-button app-control"
+    :class="[`app-button--${variant}`, controlSizeClass(size), { 'is-loading': loading }]"
     :type="type"
     :disabled="disabled || loading"
     :aria-busy="loading"

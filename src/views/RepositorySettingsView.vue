@@ -7,6 +7,10 @@ import AppButton from '../components/AppButton.vue'
 import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import AppField from '../components/AppField.vue'
+import AppInput from '../components/AppInput.vue'
+import AppTextarea from '../components/AppTextarea.vue'
+import AppCheckbox from '../components/AppCheckbox.vue'
+import AppSwitch from '../components/AppSwitch.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
 import {
   deleteAuthorIdentity,
@@ -128,8 +132,7 @@ function editRepository(repository: Repository) {
   repositoryForm.value = { id: repository.id, path: repository.path, alias: repository.alias }
 }
 
-async function toggleRepository(repository: Repository, event: Event) {
-  const enabled = (event.target as HTMLInputElement).checked
+async function toggleRepository(repository: Repository, enabled: boolean) {
   try {
     await setRepositoryEnabled(repository.id, enabled)
     repository.enabled = enabled
@@ -298,33 +301,32 @@ onMounted(load)
             label="Git 路径"
             class="full-width"
           >
-            <input
+            <AppInput
               id="git-path"
               v-model="gitForm.gitPath"
               type="text"
               placeholder="例如 C:\Program Files\Git\cmd\git.exe"
-            >
+            />
           </AppField>
           <AppField
             for="git-timeout"
             label="命令超时（秒）"
           >
-            <input
+            <AppInput
               id="git-timeout"
               v-model.number="gitForm.timeoutSeconds"
               type="number"
               min="5"
               max="120"
               required
-            >
+            />
           </AppField>
-          <label class="checkbox-field">
-            <input
-              v-model="gitForm.includeMerges"
-              type="checkbox"
-            >
+          <AppCheckbox
+            v-model="gitForm.includeMerges"
+            class="checkbox-field"
+          >
             默认勾选合并提交
-          </label>
+          </AppCheckbox>
           <div class="form-actions full-width">
             <AppButton
               variant="primary"
@@ -349,40 +351,40 @@ onMounted(load)
             for="policy-max-files"
             label="最多片段文件数"
           >
-            <input
+            <AppInput
               id="policy-max-files"
               v-model.number="uncommittedPolicy.maxFiles"
               type="number"
               min="1"
               max="10"
               required
-            >
+            />
           </AppField>
           <AppField
             for="policy-max-file-kib"
             label="单文件上限（KiB）"
           >
-            <input
+            <AppInput
               id="policy-max-file-kib"
               v-model.number="uncommittedPolicy.maxFileKib"
               type="number"
               min="1"
               max="1024"
               required
-            >
+            />
           </AppField>
           <AppField
             for="policy-max-total-kib"
             label="合计上限（KiB）"
           >
-            <input
+            <AppInput
               id="policy-max-total-kib"
               v-model.number="uncommittedPolicy.maxTotalKib"
               type="number"
               min="1"
               max="2048"
               required
-            >
+            />
           </AppField>
           <div class="form-actions full-width">
             <AppButton
@@ -407,53 +409,53 @@ onMounted(load)
             for="document-max-documents"
             label="每批最多文档数"
           >
-            <input
+            <AppInput
               id="document-max-documents"
               v-model.number="documentPolicy.maxDocuments"
               type="number"
               min="1"
               max="50"
               required
-            >
+            />
           </AppField>
           <AppField
             for="document-max-file-kib"
             label="单文件上限（KiB）"
           >
-            <input
+            <AppInput
               id="document-max-file-kib"
               v-model.number="documentPolicy.maxFileKib"
               type="number"
               min="1"
               max="10240"
               required
-            >
+            />
           </AppField>
           <AppField
             for="document-max-chars"
             label="单文档字符上限"
           >
-            <input
+            <AppInput
               id="document-max-chars"
               v-model.number="documentPolicy.maxDocumentChars"
               type="number"
               min="100"
               max="200000"
               required
-            >
+            />
           </AppField>
           <AppField
             for="document-max-total-chars"
             label="本批合计字符上限"
           >
-            <input
+            <AppInput
               id="document-max-total-chars"
               v-model.number="documentPolicy.maxTotalChars"
               type="number"
               min="100"
               max="500000"
               required
-            >
+            />
           </AppField>
           <AppField
             for="document-sensitive-patterns"
@@ -461,7 +463,7 @@ onMounted(load)
             help="每行一条，按路径小写文本匹配；默认密钥、凭据、依赖目录等规则始终生效。"
             class="full-width"
           >
-            <textarea
+            <AppTextarea
               id="document-sensitive-patterns"
               v-model="documentPatterns"
               rows="3"
@@ -502,27 +504,27 @@ onMounted(load)
             for="repository-alias"
             label="显示别名"
           >
-            <input
+            <AppInput
               id="repository-alias"
               v-model="repositoryForm.alias"
               type="text"
               maxlength="80"
               required
               placeholder="例如 实习项目"
-            >
+            />
           </AppField>
           <AppField
             for="repository-path"
             label="仓库路径"
             class="path-field"
           >
-            <input
+            <AppInput
               id="repository-path"
               v-model="repositoryForm.path"
               type="text"
               required
               placeholder="选择或输入本地仓库目录"
-            >
+            />
           </AppField>
           <div class="form-actions inline-actions">
             <AppButton @click="chooseRepository">
@@ -557,14 +559,14 @@ onMounted(load)
               <strong>{{ repository.alias }}</strong>
               <span>{{ repository.path }}</span>
             </div>
-            <label class="switch-label">
-              <input
-                type="checkbox"
-                :checked="repository.enabled"
-                @change="toggleRepository(repository, $event)"
-              >
+            <AppSwitch
+              :model-value="repository.enabled"
+              class="switch-label"
+              size="small"
+              @update:model-value="toggleRepository(repository, $event)"
+            >
               {{ repository.enabled ? '启用' : '停用' }}
-            </label>
+            </AppSwitch>
             <AppButton
               variant="text"
               @click="editRepository(repository)"
@@ -606,35 +608,35 @@ onMounted(load)
             for="author-email"
             label="作者邮箱"
           >
-            <input
+            <AppInput
               id="author-email"
               v-model="authorForm.email"
               type="email"
               required
               placeholder="you@example.com"
-            >
+            />
           </AppField>
           <AppField
             for="author-username"
             label="用户名"
           >
-            <input
+            <AppInput
               id="author-username"
               v-model="authorForm.username"
               type="text"
               placeholder="Git 用户名（可选）"
-            >
+            />
           </AppField>
           <AppField
             for="author-aliases"
             label="别名"
           >
-            <input
+            <AppInput
               id="author-aliases"
               v-model="authorForm.aliases"
               type="text"
               placeholder="多个别名用逗号分隔"
-            >
+            />
           </AppField>
           <div class="form-actions full-width">
             <AppButton

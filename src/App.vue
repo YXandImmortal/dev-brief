@@ -7,10 +7,13 @@ import { isStylePreview } from './services/command'
 import { getPreviewScenario, setPreviewScenario, type PreviewScenario } from './preview/mode'
 import brandMarkUrl from './assets/sidebar/brand-mark.svg'
 
+import AppLink from './components/AppLink.vue'
 import SidebarIcon from './components/SidebarIcon.vue'
+import AppSelect from './components/AppSelect.vue'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 
 const router = useRouter()
-const preview = isStylePreview()
+const preview = ref(isStylePreview())
 const scenario = ref<PreviewScenario>(getPreviewScenario())
 const navigation = [
   { to: '/', label: '今日工作台', icon: 'today' },
@@ -48,62 +51,74 @@ onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))
 </script>
 
 <template>
-  <div class="app-layout">
-    <aside class="sidebar">
-      <div class="sidebar-brand">
-        <div
-          class="brand-mark"
-          aria-hidden="true"
-        >
-          <img
-            :src="brandMarkUrl"
-            alt=""
-          >
-        </div>
-        <div><h1>DevBrief</h1><p>工作报告助手</p></div>
-      </div>
-      <nav
-        class="main-nav"
-        aria-label="主导航"
-      >
-        <RouterLink
-          v-for="item in navigation"
-          :key="item.to"
-          :to="item.to"
-          class="nav-link"
-        >
-          <span
-            class="nav-icon"
+  <el-config-provider :locale="zhCn">
+    <div class="app-layout">
+      <aside class="sidebar">
+        <div class="sidebar-brand">
+          <div
+            class="brand-mark"
             aria-hidden="true"
-          ><SidebarIcon :name="item.icon" /></span>{{ item.label }}
-        </RouterLink>
-      </nav>
-      <div class="sidebar-footer">
-        <span>本地优先 · 人工审核</span><strong>v0.2.0</strong>
-      </div>
-    </aside>
-    <main class="main-content">
-      <div
-        v-if="preview"
-        class="preview-banner"
-        role="status"
-      >
-        <div><strong>样式预览</strong><span>虚构数据 · 不写入本机 · 桌面专属能力请使用 Tauri 验证</span></div>
-        <label>场景
-          <select
-            v-model="scenario"
-            aria-label="预览场景"
-            @change="setPreviewScenario(scenario)"
           >
-            <option value="default">默认数据</option>
-            <option value="empty">空白状态</option>
-            <option value="long">长文本</option>
-            <option value="error">错误场景</option>
-            <option value="rest">休息日</option>
-          </select>
-        </label>
-      </div>
-      <RouterView />
-    </main>
-  </div>
+            <img
+              :src="brandMarkUrl"
+              alt=""
+            >
+          </div>
+          <div><h1>DevBrief</h1><p>工作报告助手</p></div>
+        </div>
+        <nav
+          class="main-nav"
+          aria-label="主导航"
+        >
+          <RouterLink
+            v-for="item in navigation"
+            :key="item.to"
+            :to="item.to"
+            class="nav-link"
+          >
+            <span
+              class="nav-icon"
+              aria-hidden="true"
+            ><SidebarIcon :name="item.icon" /></span>{{ item.label }}
+          </RouterLink>
+        </nav>
+        <div class="sidebar-footer">
+          <AppLink href="https://github.com/YXandImmortal/">
+            by YXandImmortal
+          </AppLink><strong>v0.2.1</strong>
+        </div>
+      </aside>
+      <main class="main-content">
+        <div
+          v-if="preview"
+          class="preview-banner"
+          role="status"
+        >
+          <div><strong>样式预览</strong><span>虚构数据 · 不写入本机 · 桌面专属能力请使用 Tauri 验证</span></div>
+          <label>场景
+            <AppSelect
+              v-model="scenario"
+              size="small"
+              aria-label="预览场景"
+              @change="setPreviewScenario(scenario)"
+            >
+              <el-option
+                v-for="item in [
+                  { value: 'default', label: '默认数据' },
+                  { value: 'empty', label: '空白状态' },
+                  { value: 'long', label: '长文本' },
+                  { value: 'error', label: '错误场景' },
+                  { value: 'rest', label: '休息日' },
+                ]"
+                :key="item.value"
+                :value="item.value"
+                :label="item.label"
+              />
+            </AppSelect>
+          </label>
+        </div>
+        <RouterView />
+      </main>
+    </div>
+  </el-config-provider>
 </template>

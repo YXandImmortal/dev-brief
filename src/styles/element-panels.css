@@ -1,0 +1,346 @@
+:root {
+  --el-color-primary: var(--color-brand);
+  --z-popover: 1100;
+}
+
+.app-control.app-select,
+.app-control.app-date-picker,
+.app-control.app-time-picker {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-current-height);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.app-date-picker .el-input,
+.app-time-picker .el-input {
+  height: var(--control-current-height);
+  min-height: 0;
+}
+
+.app-select .el-select__wrapper,
+.app-date-picker .el-input__wrapper,
+.app-time-picker .el-input__wrapper {
+  display: flex;
+  gap: var(--control-current-gap);
+  align-items: center;
+  width: 100%;
+  height: var(--control-current-height);
+  min-height: 0;
+  padding: var(--control-current-padding-block) var(--control-current-padding-inline);
+  color: var(--color-text);
+  font-size: var(--control-current-font-size);
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--control-current-radius);
+  box-shadow: none;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast), background-color var(--transition-fast);
+}
+
+.app-select .el-select__wrapper.is-focused,
+.app-date-picker .el-input__wrapper.is-focus,
+.app-time-picker .el-input__wrapper.is-focus,
+.app-select .el-select__wrapper:focus-visible,
+.app-date-picker .el-input__wrapper:focus-visible,
+.app-time-picker .el-input__wrapper:focus-visible {
+  border-color: var(--color-brand);
+  box-shadow: 0 0 0 3px rgb(39 125 110 / 12%);
+}
+
+.app-select.is-error .el-select__wrapper,
+.app-date-picker.is-error .el-input__wrapper,
+.app-time-picker.is-error .el-input__wrapper {
+  border-color: var(--color-danger);
+}
+
+.app-select .el-select__wrapper.is-disabled,
+.app-date-picker .el-input__wrapper.is-disabled,
+.app-time-picker .el-input__wrapper.is-disabled {
+  background: var(--color-surface-subtle);
+  opacity: .55;
+}
+
+.app-select .el-select__selection {
+  z-index: 1;
+}
+
+.app-select .el-select__selected-item,
+.app-select .el-select__placeholder,
+.app-date-picker .el-input__inner,
+.app-time-picker .el-input__inner {
+  height: auto;
+  color: var(--color-text);
+  font-size: var(--control-current-font-size);
+  line-height: 1.5;
+}
+
+.app-select .el-select__placeholder {
+  position: static;
+  z-index: 1;
+  flex: 1;
+  width: auto;
+  transform: none;
+}
+
+.app-select .el-select__placeholder.is-transparent,
+.app-date-picker .el-input__inner::placeholder,
+.app-time-picker .el-input__inner::placeholder {
+  color: var(--color-text-muted);
+}
+
+.app-select .el-select__caret,
+.app-date-picker .el-input__icon,
+.app-time-picker .el-input__icon {
+  width: var(--control-current-icon-size);
+  color: var(--color-text-secondary);
+  font-size: var(--control-current-icon-size);
+}
+
+.devbrief-select-popper,
+.devbrief-date-popper,
+.devbrief-time-popper {
+  z-index: var(--z-popover);
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(30 53 60 / 14%);
+}
+
+.devbrief-select-popper .el-popper__arrow::before,
+.devbrief-date-popper .el-popper__arrow::before,
+.devbrief-time-popper .el-popper__arrow::before {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+}
+
+.devbrief-select-popper .el-select-dropdown__list {
+  max-height: 280px;
+  padding: 4px 0;
+}
+
+.devbrief-select-popper .el-select-dropdown__item {
+  height: 36px;
+  min-height: 36px;
+  margin: 2px 4px;
+  padding: 0 12px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 36px;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.devbrief-select-popper .el-select-dropdown__item.is-hovering,
+.devbrief-select-popper .el-select-dropdown__item:hover {
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+
+.devbrief-select-popper .el-select-dropdown__item.is-selected {
+  color: var(--color-brand-hover);
+  font-weight: 600;
+  background: var(--color-brand-soft);
+}
+
+.devbrief-select-popper .el-select-dropdown__item.is-disabled,
+.devbrief-select-popper .el-select-dropdown__item.is-disabled.is-selected {
+  color: var(--color-text-muted);
+  font-weight: 400;
+  cursor: not-allowed;
+  background: transparent;
+  opacity: .55;
+}
+
+.devbrief-select-popper .el-select-dropdown__empty {
+  padding: 12px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.devbrief-select-popper .el-scrollbar__bar.is-vertical,
+.devbrief-date-popper .el-scrollbar__bar.is-vertical,
+.devbrief-time-popper .el-scrollbar__bar.is-vertical {
+  width: 8px;
+}
+
+.devbrief-select-popper .el-scrollbar__thumb,
+.devbrief-date-popper .el-scrollbar__thumb,
+.devbrief-time-popper .el-scrollbar__thumb {
+  background: var(--scrollbar-thumb);
+}
+
+.devbrief-select-popper .el-scrollbar__thumb:hover,
+.devbrief-date-popper .el-scrollbar__thumb:hover,
+.devbrief-time-popper .el-scrollbar__thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+.devbrief-select-popper ::-webkit-scrollbar-button,
+.devbrief-date-popper ::-webkit-scrollbar-button,
+.devbrief-time-popper ::-webkit-scrollbar-button {
+  display: none;
+}
+
+.devbrief-date-popper .el-picker-panel__body {
+  padding: 8px 10px;
+}
+
+.devbrief-date-popper .el-picker-panel__sidebar {
+  background: var(--color-surface-subtle);
+  border-color: var(--color-border);
+}
+
+.devbrief-date-popper .el-date-picker__header {
+  gap: 8px;
+  margin: 2px 2px 10px;
+}
+
+.devbrief-date-popper .el-date-picker__header-label {
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+
+.devbrief-date-popper .el-picker-panel__icon-btn {
+  width: 28px;
+  height: 28px;
+  color: var(--color-text-secondary);
+  border-radius: var(--radius-sm);
+}
+
+.devbrief-date-popper .el-picker-panel__icon-btn:hover {
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+
+.devbrief-date-popper .el-date-table th {
+  padding: 4px 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+}
+
+.devbrief-date-popper .el-date-table td {
+  height: 36px;
+  padding: 2px;
+}
+
+.devbrief-date-popper .el-date-table-cell {
+  width: 32px;
+  height: 32px;
+  line-height: 32px;
+  border-radius: var(--radius-sm);
+}
+
+.devbrief-date-popper .el-date-table-cell__text {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-xs);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.devbrief-date-popper .el-date-table td.available:hover .el-date-table-cell__text,
+.devbrief-date-popper .el-date-table td.available:focus .el-date-table-cell__text {
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+
+.devbrief-date-popper .el-date-table td.today .el-date-table-cell__text {
+  color: var(--color-brand);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px var(--color-brand);
+}
+
+.devbrief-date-popper .el-date-table td.current .el-date-table-cell__text {
+  color: #fff;
+  background: var(--color-brand);
+  box-shadow: none;
+}
+
+.devbrief-date-popper .el-date-table td.prev-month .el-date-table-cell__text,
+.devbrief-date-popper .el-date-table td.next-month .el-date-table-cell__text {
+  color: var(--color-text-muted);
+}
+
+.devbrief-date-popper .el-date-table td.disabled .el-date-table-cell__text {
+  color: var(--color-text-muted);
+  background: var(--color-surface-subtle);
+  opacity: .55;
+}
+
+.devbrief-date-popper .el-month-table td .cell {
+  height: 38px;
+  color: var(--color-text-secondary);
+  line-height: 38px;
+  border-radius: var(--radius-sm);
+}
+
+.devbrief-date-popper .el-month-table td:hover .cell,
+.devbrief-date-popper .el-month-table td:focus .cell {
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+
+.devbrief-date-popper .el-month-table td.today .cell {
+  color: var(--color-brand);
+  font-weight: 700;
+}
+
+.devbrief-date-popper .el-month-table td.current:not(.disabled) .cell {
+  color: #fff;
+  background: var(--color-brand);
+}
+
+.devbrief-date-popper .el-month-table td.disabled .cell {
+  color: var(--color-text-muted);
+  background: var(--color-surface-subtle);
+  opacity: .55;
+}
+
+.devbrief-date-popper .el-picker-panel__footer,
+.devbrief-time-popper .el-time-panel__footer {
+  padding: 8px 10px;
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-border);
+}
+
+.devbrief-date-popper .el-picker-panel__footer .el-button--text,
+.devbrief-time-popper .el-time-panel__footer .el-button--text {
+  color: var(--color-brand);
+}
+
+.devbrief-time-popper .el-time-panel {
+  padding: 6px 0;
+}
+
+.devbrief-time-popper .el-time-spinner__item {
+  height: 32px;
+  margin: 0 4px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: 32px;
+  border-radius: var(--radius-sm);
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.devbrief-time-popper .el-time-spinner__item:hover {
+  color: var(--color-brand-hover);
+  background: var(--color-brand-soft);
+}
+
+.devbrief-time-popper .el-time-spinner__item.active {
+  color: var(--color-brand-hover);
+  font-weight: 600;
+  background: var(--color-brand-soft);
+}
+
+.devbrief-time-popper .el-time-spinner__item.disabled {
+  color: var(--color-text-muted);
+  background: transparent;
+  opacity: .55;
+}
