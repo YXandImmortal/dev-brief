@@ -1,0 +1,61 @@
+.el-message.devbrief-message {
+  width: max-content;
+  max-width: min(420px, calc(100vw - 40px));
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 12px 32px rgb(30 53 60 / 16%);
+}
+
+.devbrief-message .el-message__content {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.devbrief-message .el-message__closeBtn {
+  color: var(--color-text-secondary);
+}
+
+.devbrief-message .el-message__closeBtn:hover {
+  color: var(--color-text);
+}
+
+.devbrief-message--success {
+  background: var(--color-success-bg);
+  border-color: #b9ddd2;
+}
+
+.devbrief-message--success .el-message__icon {
+  color: var(--color-success);
+}
+
+.devbrief-message--info {
+  background: var(--color-brand-soft);
+  border-color: #bfddd5;
+}
+
+.devbrief-message--info .el-message__icon {
+  color: var(--color-brand);
+}
+
+.devbrief-message--warning {
+  background: var(--color-warning-bg);
+  border-color: #ead8aa;
+}
+
+.devbrief-message--warning .el-message__icon {
+  color: var(--color-warning);
+}
+
+.devbrief-message--error {
+  background: var(--color-danger-bg);
+  border-color: #ecc5c1;
+}
+
+.devbrief-message--error .el-message__icon {
+  color: var(--color-danger);
+}

@@ -13,6 +13,7 @@ import AppCheckbox from '../components/AppCheckbox.vue'
 import AppSwitch from '../components/AppSwitch.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
+import { notify } from '../services/noticeService'
 import {
   getAutostartEnabled,
   listReminderLogs,
@@ -84,8 +85,10 @@ async function save(rule: ReminderRule) {
     })
     originalRules.value = JSON.stringify(rules.value)
     successMessage.value = `${kindLabels[rule.kind]}已保存，后续计划触发将使用新规则。`
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     savingKind.value = null
   }
@@ -99,8 +102,10 @@ async function toggleAutostart(enabled: boolean) {
       : enabled
         ? '已启用当前用户开机启动。'
         : '已关闭开机启动。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -110,8 +115,10 @@ async function testNotification() {
   try {
     const result = await sendTestNotification()
     successMessage.value = result.message
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     testing.value = false
   }

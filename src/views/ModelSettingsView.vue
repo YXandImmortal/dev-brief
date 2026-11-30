@@ -12,6 +12,7 @@ import AppInput from '../components/AppInput.vue'
 import AppTextarea from '../components/AppTextarea.vue'
 import AppTabs from '../components/AppTabs.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
+import { notify } from '../services/noticeService'
 import { testModelConnection } from '../services/reportService'
 import {
   deleteApiKey,
@@ -109,8 +110,10 @@ async function submitModelSettings() {
     })
     originalModel.value = JSON.stringify(modelForm.value)
     successMessage.value = previewMode ? '预览接口设置已更新，仅保留在内存中。' : '模型地址、名称、超时和输出上限已保存。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -119,6 +122,7 @@ async function submitModelSettings() {
 async function submitApiKey() {
   if (!apiKey.value.trim()) {
     errorMessage.value = '请输入要保存的 API Key。'
+    notify.error(errorMessage.value)
     return
   }
   saving.value = true
@@ -130,8 +134,10 @@ async function submitApiKey() {
     successMessage.value = previewMode
       ? '样式预览：仅切换密钥配置外观，未保存任何凭据。'
       : 'API Key 已保存到 Windows 凭据管理器，页面不会回显密钥。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -147,8 +153,10 @@ async function clearApiKey() {
     modelForm.value = await deleteApiKey()
     originalModel.value = JSON.stringify(modelForm.value)
     successMessage.value = previewMode ? '样式预览：已清除内存中的密钥配置外观。' : 'API Key 已删除。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -160,8 +168,10 @@ async function testConnection() {
   try {
     const result = await testModelConnection()
     successMessage.value = result.message
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     testing.value = false
   }
@@ -175,8 +185,10 @@ async function submitPrompt() {
     templates.value = await listPromptTemplates()
     selectPrompt(activeKind.value)
     successMessage.value = `${kindLabels[activeKind.value]}模板已保存为新版本并启用。`
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }

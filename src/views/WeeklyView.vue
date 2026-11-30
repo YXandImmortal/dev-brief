@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute } from 'vue-router'
 import AppAlert from '../components/AppAlert.vue'
 import AppBadge from '../components/AppBadge.vue'
@@ -15,6 +15,7 @@ import AppTabs from '../components/AppTabs.vue'
 import AppModal from '../components/AppModal.vue'
 import { formatDateTime, mondayOfWeek, toLocalDateKey } from '../domain/date'
 import { getErrorMessage, isStylePreview } from '../services/command'
+import { notify } from '../services/noticeService'
 import { listReportVersions } from '../services/reportService'
 import { copyText, exportText } from '../services/systemService'
 import {
@@ -63,6 +64,7 @@ const successMessage = ref('')
 let acceptsEdits = false
 let editRevision = 0
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let generationNotice: ReturnType<typeof notify.success> = null
 
 const weeklyTabs: AppTabItem[] = [
   { value: 'company', label: '公司周报' },
@@ -84,6 +86,7 @@ async function loadHistory() {
 }
 
 async function loadWeekly() {
+  clearGenerationNotice()
   loading.value = true
   acceptsEdits = false
   errorMessage.value = ''
@@ -136,7 +139,7 @@ function scheduleSave() {
   saveTimer = setTimeout(() => void persistWeekly(), 700)
 }
 
-async function persistWeekly() {
+async function persistWeekly(announce = false) {
   if (!report.value || saving.value || generating.value || archiving.value) return
   if (saveTimer) clearTimeout(saveTimer)
   saving.value = true
@@ -152,13 +155,16 @@ async function persistWeekly() {
       selectedDates: selectedDates.value,
     })
     report.value = updated
+    if (announce) notify.success('周报草稿已保存。')
     if (editRevision === revision) {
       dirty.value = false
       saved.value = true
     }
     await loadHistory()
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    if (announce) notify.error(message)
   } finally {
     saving.value = false
     if (editRevision !== revision && !errorMessage.value) scheduleSave()
@@ -191,8 +197,15 @@ async function openPreview() {
     preview.value = await previewWeeklyGeneration(generationInput(false))
     previewOpen.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   }
+}
+
+function clearGenerationNotice() {
+  generationNotice?.close()
+  generationNotice = null
 }
 
 async function generate() {
@@ -200,6 +213,7 @@ async function generate() {
   if (overwrite && !window.confirm('重新生成会将当前周报保存为历史版本，并回到草稿状态。是否继续？')) {
     return
   }
+  clearGenerationNotice()
   generating.value = true
   errorMessage.value = ''
   try {
@@ -212,9 +226,12 @@ async function generate() {
     saved.value = true
     previewOpen.value = false
     successMessage.value = '周报草稿已生成，请核对并编辑后主动归档。'
+    generationNotice = notify.success(`AI ${kindLabel.value}草稿已生成，待审核归档。`, { persistent: true })
     await loadHistory()
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    generationNotice = notify.error(message)
   } finally {
     generating.value = false
   }
@@ -227,9 +244,12 @@ async function archive() {
   try {
     report.value = await archiveWeeklyReport(kind.value, weekStart.value)
     successMessage.value = `${kindLabel.value}已归档。`
+    notify.success(successMessage.value)
     await loadHistory()
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     archiving.value = false
   }
@@ -239,17 +259,25 @@ async function copyWeekly() {
   try {
     await copyText(content.value)
     successMessage.value = '周报内容已复制到剪贴板。'
+    notify.success(successMessage.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   }
 }
 
 async function exportWeekly(format: 'txt' | 'md') {
   try {
     const result = await exportText(content.value, `DevBrief-${kindLabel.value}-${weekStart.value}`, format)
-    if (result) successMessage.value = `${result.message}${result.path ? ` 文件：${result.path}` : ''}`
+    if (result) {
+      successMessage.value = `${result.message}${result.path ? ` 文件：${result.path}` : ''}`
+      notify.success(successMessage.value)
+    }
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   }
 }
 
@@ -259,7 +287,9 @@ async function openVersions() {
     versions.value = await listReportVersions(kind.value, report.value.id)
     versionsOpen.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   }
 }
 
@@ -267,6 +297,7 @@ function restoreVersion(version: ReportVersion) {
   if (!window.confirm('将选中的历史版本恢复到编辑器吗？当前内容会先通过自动保存保留，但不会自动归档。')) return
   content.value = version.content
   versionsOpen.value = false
+  notify.success('已恢复所选历史版本，当前内容仍未归档。')
 }
 
 async function openHistory(item: WeeklyReport) {
@@ -321,6 +352,8 @@ onMounted(() => {
   if (typeof route.query.week === 'string') weekStart.value = mondayOfWeek(route.query.week)
   void loadAll()
 })
+
+onBeforeUnmount(clearGenerationNotice)
 </script>
 
 <template>
@@ -498,7 +531,7 @@ onMounted(() => {
             <AppButton
               :disabled="!dirty"
               :loading="saving"
-              @click="persistWeekly"
+              @click="persistWeekly(true)"
             >
               立即保存
             </AppButton>

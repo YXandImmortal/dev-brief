@@ -19,6 +19,7 @@ import {
   snippetTotals,
 } from '../domain/uncommitted'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import { getUncommittedSnippet, saveUncommittedSelection } from '../services/uncommittedService'
 import type {
   TestStatus,
@@ -65,8 +66,10 @@ async function persist(snapshot: UncommittedSnapshot) {
     replaceSnapshot(saved)
     emit('saved')
     notice.value = '未提交修改的选择已保存。'
+    notify.success(notice.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -96,8 +99,10 @@ async function loadSnippet(snapshot: UncommittedSnapshot, file: UncommittedFile)
       replaceSnapshot(draft)
     }
     notice.value = '片段已加载。请检查实际内容后，再单独勾选“发送此片段”。'
+    notify.info(notice.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     loadingIds.value = loadingIds.value.filter((id) => id !== file.id)
   }
@@ -111,6 +116,7 @@ function changeSnippet(snapshot: UncommittedSnapshot, fileId: number, include: b
     const reason = snippetSelectionError(repositories.value, file, props.policy)
     if (reason) {
       errorMessage.value = reason
+      notify.error(reason)
       return
     }
   }

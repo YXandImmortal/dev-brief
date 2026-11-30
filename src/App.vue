@@ -24,6 +24,7 @@ const navigation = [
   { to: '/workdays', label: '工作日设置', icon: 'workdays' },
   { to: '/reminders', label: '提醒设置', icon: 'reminders' },
   { to: '/data', label: '数据与通用设置', icon: 'data' },
+  ...(import.meta.env.DEV ? [{ to: '/notice-test', label: '提示测试', icon: 'reminders' }] : []),
 ]
 const unlisteners: UnlistenFn[] = []
 

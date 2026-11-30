@@ -12,6 +12,7 @@ import AppDatePicker from '../components/AppDatePicker.vue'
 import AppSelect from '../components/AppSelect.vue'
 import AppCheckbox from '../components/AppCheckbox.vue'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import {
   deleteWorkdayOverride,
   getWorkdaySettings,
@@ -63,8 +64,10 @@ async function saveWeekdays() {
     await saveWorkdayWeekdays(settings.value.weekdays)
     originalWeekdays.value = JSON.stringify(settings.value.weekdays)
     successMessage.value = '常规工作日已保存，工作台、周报和提醒将同步使用。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -73,6 +76,7 @@ async function saveWeekdays() {
 async function submitOverride() {
   if (!form.value.date) {
     errorMessage.value = '请选择例外日期。'
+    notify.error(errorMessage.value)
     return
   }
   saving.value = true
@@ -81,10 +85,12 @@ async function submitOverride() {
   try {
     await upsertWorkdayOverride(form.value)
     successMessage.value = form.value.kind === 'overtime' ? '临时加班已保存。' : '节假日/调休已保存。'
+    notify.success(successMessage.value)
     form.value = { date: '', kind: form.value.kind, reason: '' }
     await load()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -98,9 +104,11 @@ async function removeOverride(item: WorkdayOverride) {
   try {
     await deleteWorkdayOverride(item.id)
     successMessage.value = '日期例外已删除。'
+    notify.success(successMessage.value)
     await load()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }

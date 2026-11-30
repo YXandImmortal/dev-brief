@@ -14,6 +14,7 @@ import AppModal from './AppModal.vue'
 import { formatDateTime } from '../domain/date'
 import { replaceDocument, selectedDocumentSummaryIds } from '../domain/documents'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import {
   confirmDocumentSummary,
   generateDocumentSummary,
@@ -58,6 +59,7 @@ const historyOpen = ref(false)
 const timers = new Map<number, ReturnType<typeof setTimeout>>()
 const revisions = new Map<number, number>()
 const saveTasks = new Map<number, Promise<boolean>>()
+let generationNotice: ReturnType<typeof notify.success> = null
 const busy = computed(() =>
   importing.value || generatingId.value !== null || loadingPreview.value ||
   actionIds.value.length > 0 || savingIds.value.length > 0,
@@ -163,7 +165,12 @@ function mergeImport(result: DocumentImportResult) {
   notice.value = result.importedCount
     ? `已解析 ${result.importedCount} 个文档${result.failedCount ? `，${result.failedCount} 个失败` : ''}。请先预览原文，再生成摘要。`
     : ''
-  if (result.importedCount) emit('saved')
+  if (result.importedCount) {
+    notify[result.failedCount ? 'warning' : 'success'](notice.value)
+    emit('saved')
+  } else if (result.failedCount) {
+    notify.error('未能解析所选文档，请查看页面错误详情。')
+  }
 }
 
 async function chooseDocuments() {
@@ -175,7 +182,9 @@ async function chooseDocuments() {
     const paths = await selectDocuments()
     if (paths.length) mergeImport(await importDocuments(paths, textEncoding.value))
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     importing.value = false
   }
@@ -190,7 +199,9 @@ async function reparse(document: DocumentItem) {
   try {
     mergeImport(await importDocuments([document.path], textEncoding.value))
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     importing.value = false
   }
@@ -198,7 +209,10 @@ async function reparse(document: DocumentItem) {
 
 async function saveStatus(document: DocumentItem) {
   if (busy.value || props.disabled) return
-  if (!(await flushPending())) return
+  if (!(await flushPending())) {
+    notify.error(errorMessage.value || '文档摘要尚未保存成功，请先处理错误。')
+    return
+  }
   const workStatus = statusDrafts.value[document.id]
   if (workStatus === 'completed' && document.workStatus !== 'completed' &&
     !window.confirm('“已完成”将作为你明确提供的事实用于摘要和日报。请确认文档确实已完成。')) return
@@ -212,9 +226,12 @@ async function saveStatus(document: DocumentItem) {
     })
     replace(saved)
     notice.value = '文档编写状态与说明已保存；如摘要已存在，请重新确认后纳入日报。'
+    notify.success(notice.value)
     emit('saved')
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     actionIds.value = actionIds.value.filter((id) => id !== document.id)
   }
@@ -222,7 +239,10 @@ async function saveStatus(document: DocumentItem) {
 
 async function openSummaryPreview(document: DocumentItem) {
   if (busy.value || props.disabled || !document.snapshot) return
-  if (!(await flushPending())) return
+  if (!(await flushPending())) {
+    notify.error(errorMessage.value || '文档摘要尚未保存成功，请处理后再预览。')
+    return
+  }
   loadingPreview.value = true
   errorMessage.value = ''
   try {
@@ -230,10 +250,17 @@ async function openSummaryPreview(document: DocumentItem) {
     preview.value = await previewDocumentSummary(document.id)
     previewOpen.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     loadingPreview.value = false
   }
+}
+
+function clearGenerationNotice() {
+  generationNotice?.close()
+  generationNotice = null
 }
 
 async function generateSummary() {
@@ -241,6 +268,7 @@ async function generateSummary() {
   if (!document || generatingId.value !== null) return
   const allowOverwrite = !!document.summary?.summaryText.trim()
   if (allowOverwrite && !window.confirm('重新生成会保留现有摘要版本，并创建默认不纳入日报的新草稿。是否继续？')) return
+  clearGenerationNotice()
   generatingId.value = document.id
   errorMessage.value = ''
   try {
@@ -248,9 +276,12 @@ async function generateSummary() {
     replace(generated)
     previewOpen.value = false
     notice.value = '摘要草稿已生成并保存，请编辑核对后主动确认纳入日报。'
+    generationNotice = notify.success('AI 文档摘要已生成，待核对确认。', { persistent: true })
     emit('saved')
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    generationNotice = notify.error(message)
   } finally {
     generatingId.value = null
   }
@@ -259,11 +290,15 @@ async function generateSummary() {
 async function toggleSelection(document: DocumentItem) {
   const summary = document.summary
   if (!summary || busy.value || props.disabled) return
-  if (!(await flushPending())) return
+  if (!(await flushPending())) {
+    notify.error(errorMessage.value || '文档摘要尚未保存成功，请先处理错误。')
+    return
+  }
   const current = documents.value.find((item) => item.id === document.id)?.summary
   if (!current) return
   if (!current.isSelected && !drafts.value[document.id]?.trim()) {
     errorMessage.value = '空摘要不能确认纳入日报，请先填写事实摘要。'
+    notify.error(errorMessage.value)
     return
   }
   if (current.isSelected && !window.confirm('取消纳入只会影响当前及后续生成，已保存的历史摘要版本不会删除。是否继续？')) return
@@ -273,9 +308,12 @@ async function toggleSelection(document: DocumentItem) {
     const saved = await confirmDocumentSummary({ summaryId: current.id, selected: !current.isSelected })
     replace(saved)
     notice.value = saved.summary?.isSelected ? '摘要已确认并纳入当前日报。' : '已取消纳入当前日报。'
+    notify.success(notice.value)
     emit('saved')
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     actionIds.value = actionIds.value.filter((id) => id !== document.id)
   }
@@ -288,7 +326,9 @@ async function openHistory(document: DocumentItem) {
     history.value = await getDocument(document.id)
     historyOpen.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     actionIds.value = actionIds.value.filter((id) => id !== document.id)
   }
@@ -298,20 +338,27 @@ async function remove(document: DocumentItem) {
   if (busy.value || props.disabled) return
   const linked = document.dailyReportIds.length ? `它仍保留在 ${document.dailyReportIds.length} 份历史日报的来源记录中。` : ''
   if (!window.confirm(`将从可选材料中移除“${document.fileName}”，不会删除原文件。${linked}是否继续？`)) return
-  if (!(await flushPending())) return
+  if (!(await flushPending())) {
+    notify.error(errorMessage.value || '文档摘要尚未保存成功，请先处理错误。')
+    return
+  }
   actionIds.value = [...actionIds.value, document.id]
   try {
     replace(await removeDocument(document.id))
     notice.value = '文档已从可选材料中移除，原文件和历史日报来源记录仍保留。'
+    notify.success(notice.value)
     emit('saved')
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     actionIds.value = actionIds.value.filter((id) => id !== document.id)
   }
 }
 
 onBeforeUnmount(() => {
+  clearGenerationNotice()
   for (const timer of timers.values()) clearTimeout(timer)
   void flushPending()
 })

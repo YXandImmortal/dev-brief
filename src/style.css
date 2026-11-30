@@ -8,7 +8,9 @@
 @import './styles/components.css';
 @import './styles/controls.css';
 @import './styles/element-panels.css';
+@import './styles/messages.css';
 @import './styles/refinements.css';
+@import './styles/notice-test.css';
 
 .history-layout {
   display: grid;

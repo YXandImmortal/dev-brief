@@ -11,6 +11,7 @@ import AppDatePicker from '../components/AppDatePicker.vue'
 import AppSelect from '../components/AppSelect.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import { listDailyCommits, listDailyDocuments, listDailyReports, listReportVersions } from '../services/reportService'
 import { copyText, exportText } from '../services/systemService'
 import type { CommitSnapshot } from '../types/git'
@@ -68,8 +69,10 @@ async function copyReport() {
   try {
     await copyText(selected.value.content)
     successMessage.value = '日报内容已复制到剪贴板。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -81,9 +84,13 @@ async function exportReport(format: 'txt' | 'md') {
       `DevBrief-日报-${selected.value.reportDate}`,
       format,
     )
-    if (result) successMessage.value = `${result.message}${result.path ? ` 文件：${result.path}` : ''}`
+    if (result) {
+      successMessage.value = `${result.message}${result.path ? ` 文件：${result.path}` : ''}`
+      notify.success(successMessage.value)
+    }
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -94,6 +101,7 @@ async function openVersions() {
     versionsOpen.value = true
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 

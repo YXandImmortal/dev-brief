@@ -7,6 +7,7 @@ import AppCard from '../components/AppCard.vue'
 import AppEmptyState from '../components/AppEmptyState.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import { clearDiagnosticLogs, exportDiagnosticLogs, getDiagnosticLogs } from '../services/logService'
 import type { DiagnosticLogEntry } from '../types/log'
 import { getDatabasePath } from '../services/settingsService'
@@ -41,9 +42,11 @@ async function clearLogs() {
   try {
     const result = await clearDiagnosticLogs()
     successMessage.value = result.message
+    notify.success(successMessage.value)
     await loadLogs()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     busy.value = false
   }
@@ -54,9 +57,13 @@ async function exportLogs() {
   errorMessage.value = ''
   try {
     const result = await exportDiagnosticLogs()
-    if (result) successMessage.value = `${result.message} 文件：${result.path}`
+    if (result) {
+      successMessage.value = `${result.message} 文件：${result.path}`
+      notify.success(successMessage.value)
+    }
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     busy.value = false
   }
@@ -71,9 +78,13 @@ async function backup() {
   errorMessage.value = ''
   try {
     const result = await backupDatabase()
-    if (result) successMessage.value = `${result.message} 文件：${result.path}`
+    if (result) {
+      successMessage.value = `${result.message} 文件：${result.path}`
+      notify.success(successMessage.value)
+    }
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     busy.value = false
   }
@@ -85,9 +96,11 @@ async function chooseBackup() {
     if (path) {
       selectedBackup.value = path
       successMessage.value = '已选择备份文件，请在恢复前确认。'
+      notify.info(successMessage.value)
     }
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -101,9 +114,11 @@ async function restore() {
   try {
     const result = await restoreDatabase(selectedBackup.value)
     successMessage.value = `${result.message} 安全备份：${result.path}。页面即将重新加载。`
+    notify.success(successMessage.value)
     selectedBackup.value = ''
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     busy.value = false
   }

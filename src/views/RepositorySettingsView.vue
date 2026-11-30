@@ -12,6 +12,7 @@ import AppTextarea from '../components/AppTextarea.vue'
 import AppCheckbox from '../components/AppCheckbox.vue'
 import AppSwitch from '../components/AppSwitch.vue'
 import { getErrorMessage, isStylePreview } from '../services/command'
+import { notify } from '../services/noticeService'
 import {
   deleteAuthorIdentity,
   deleteRepository,
@@ -102,6 +103,7 @@ async function chooseRepository() {
     }
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -121,8 +123,10 @@ async function submitRepository() {
         : '仓库已添加并通过 Git 检测。'
     repositoryForm.value = { id: null, path: '', alias: '' }
     repositories.value = await listRepositories()
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -136,8 +140,10 @@ async function toggleRepository(repository: Repository, enabled: boolean) {
   try {
     await setRepositoryEnabled(repository.id, enabled)
     repository.enabled = enabled
+    notify.success(enabled ? `仓库“${repository.alias}”已启用。` : `仓库“${repository.alias}”已停用。`)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   }
 }
 
@@ -148,6 +154,7 @@ async function removeRepository(repository: Repository) {
   try {
     await deleteRepository(repository.id)
     repositories.value = await listRepositories()
+    notify.success(successMessage.value)
     successMessage.value = '仓库配置已移除。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
@@ -167,8 +174,10 @@ async function submitAuthor() {
     successMessage.value = previewMode ? '虚构作者身份已更新，仅保留在内存中。' : '作者身份已保存。'
     authorForm.value = { id: null, email: '', username: '', aliases: '' }
     authors.value = await listAuthorIdentities()
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -190,6 +199,7 @@ async function removeAuthor(author: AuthorIdentity) {
   try {
     await deleteAuthorIdentity(author.id)
     authors.value = await listAuthorIdentities()
+    notify.success(successMessage.value)
     successMessage.value = '作者身份已删除。'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
@@ -204,8 +214,10 @@ async function submitGitSettings() {
     gitStatus.value = await saveGitSettings(gitForm.value)
     originalGitSettings.value = JSON.stringify(gitForm.value)
     successMessage.value = previewMode ? '预览 Git 设置已更新，未执行真实检测。' : 'Git 设置已保存并通过可用性检测。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -219,8 +231,10 @@ async function submitUncommittedPolicy() {
     uncommittedPolicy.value = await saveUncommittedPolicy(uncommittedPolicy.value)
     originalUncommittedPolicy.value = JSON.stringify(uncommittedPolicy.value)
     successMessage.value = '代码片段限制已保存；发送仍需要逐文件加载、预览和勾选。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }
@@ -238,8 +252,10 @@ async function submitDocumentPolicy() {
     documentPatterns.value = documentPolicy.value.sensitivePatterns.join('\n')
     originalDocumentPolicy.value = JSON.stringify({ policy: documentPolicy.value, patterns: documentPatterns.value })
     successMessage.value = '文档解析限制与敏感路径规则已保存；超限仍会明确拒绝，不会静默截断。'
+    notify.success(successMessage.value)
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    notify.error(errorMessage.value)
   } finally {
     saving.value = false
   }

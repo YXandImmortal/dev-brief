@@ -22,6 +22,7 @@ import { dailyUncommittedSelections, hasSelectedUncommitted, snippetTotals } fro
 import { hasArchivableContent } from '../domain/report'
 import { disableFutureLocalDate } from '../domain/picker'
 import { getErrorMessage, isStylePreview } from '../services/command'
+import { notify } from '../services/noticeService'
 import { scanGitCommits } from '../services/gitService'
 import {
   archiveDailyReport,
@@ -91,6 +92,7 @@ let saveAfterCurrent = false
 let editRevision = 0
 let acceptsEdits = false
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let generationNotice: ReturnType<typeof notify.success> = null
 
 const reportDateText = computed(() =>
   new Intl.DateTimeFormat('zh-CN', {
@@ -145,6 +147,7 @@ function applyReport(value: DailyReport) {
 }
 
 async function loadReport() {
+  clearGenerationNotice()
   clearSaveTimer()
   acceptsEdits = false
   loadState.value = 'loading'
@@ -198,7 +201,7 @@ function scheduleSave(delay = 600) {
   saveTimer = setTimeout(() => void persistDraft(), delay)
 }
 
-async function persistDraft() {
+async function persistDraft(announce = false) {
   if (!report.value || loadState.value !== 'ready' || busy.value) return
   if (isSaving.value) {
     saveAfterCurrent = true
@@ -221,13 +224,16 @@ async function persistDraft() {
   try {
     const saved = await saveDailyReport(input)
     succeeded = true
+    if (announce) notify.success('日报草稿已保存。')
     report.value = { ...saved, manualInput: manualInput.value, content: content.value }
     if (editRevision === revision) {
       isDirty.value = false
       saveState.value = 'saved'
     }
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    if (announce) notify.error(message)
     saveState.value = 'error'
   } finally {
     isSaving.value = false
@@ -249,8 +255,11 @@ async function scan() {
     commits.value = result.repositories.flatMap((item) => item.commits)
     selectedCommitIds.value = commits.value.filter((commit) => commit.selected).map((commit) => commit.id)
     successMessage.value = `扫描完成，共找到 ${result.totalCount} 条符合条件的提交。`
+    notify.success(successMessage.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     scanning.value = false
   }
@@ -264,8 +273,11 @@ async function scanUncommitted() {
     const result = await scanUncommittedChanges(reportDate.value)
     uncommittedRepositories.value = result.repositories
     successMessage.value = `扫描完成，共找到 ${result.totalFiles} 个未提交文件；代码片段仍默认为不发送。`
+    notify.success(successMessage.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     uncommittedScanning.value = false
   }
@@ -296,21 +308,30 @@ async function openPreview() {
   if ((await documentPickerRef.value?.flushPending()) === false) {
     loadingPreview.value = false
     errorMessage.value = '文档摘要尚未保存成功，请处理错误后再预览日报。'
+    notify.error(errorMessage.value)
     return
   }
   if (isDirty.value) await persistDraft()
   if (isDirty.value) {
     loadingPreview.value = false
+    notify.error('日报草稿尚未保存成功，请处理后再预览。')
     return
   }
   try {
     preview.value = await previewDailyGeneration(generationInput(false))
     previewOpen.value = true
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     loadingPreview.value = false
   }
+}
+
+function clearGenerationNotice() {
+  generationNotice?.close()
+  generationNotice = null
 }
 
 async function generate() {
@@ -321,6 +342,7 @@ async function generate() {
   ) {
     return
   }
+  clearGenerationNotice()
   isGenerating.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -330,8 +352,11 @@ async function generate() {
     saveState.value = 'saved'
     previewOpen.value = false
     successMessage.value = '草稿已生成并保存，请核对事实、编辑后主动归档。'
+    generationNotice = notify.success('AI 日报草稿已生成，待审核归档。', { persistent: true })
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    generationNotice = notify.error(message)
   } finally {
     isGenerating.value = false
   }
@@ -354,9 +379,12 @@ async function toggleOvertime() {
       overtimeReason.value = ''
       successMessage.value = '已标记该日期为临时加班，周报和提醒将同步使用。'
     }
+    notify.success(successMessage.value)
     workdayStatus.value = await getWorkdayStatus(reportDate.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     workdayBusy.value = false
   }
@@ -372,8 +400,11 @@ async function archiveReport() {
     applyReport(await archiveDailyReport(report.value.reportDate))
     saveState.value = 'saved'
     successMessage.value = '日报已归档，可用于生成公司周报或学校周报。'
+    notify.success(successMessage.value)
   } catch (error) {
-    errorMessage.value = getErrorMessage(error)
+    const message = getErrorMessage(error)
+    errorMessage.value = message
+    notify.error(message)
   } finally {
     isArchiving.value = false
   }
@@ -426,7 +457,10 @@ onMounted(() => {
   }
   void loadReport()
 })
-onBeforeUnmount(clearSaveTimer)
+onBeforeUnmount(() => {
+  clearSaveTimer()
+  clearGenerationNotice()
+})
 </script>
 
 <template>
@@ -672,7 +706,7 @@ onBeforeUnmount(clearSaveTimer)
               <AppButton
                 :disabled="!canSave"
                 :loading="isSaving"
-                @click="persistDraft"
+                @click="persistDraft(true)"
               >
                 {{ isSaving ? '保存中…' : '立即保存' }}
               </AppButton>
