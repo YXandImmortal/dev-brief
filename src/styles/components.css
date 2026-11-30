@@ -167,41 +167,66 @@
 }
 
 .app-tabs {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0 4px;
   margin-bottom: 18px;
-  padding-bottom: 12px;
   border-bottom: 1px solid var(--color-border);
 }
 
 .app-tab {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
+  padding: 8px 14px 10px;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-md);
+  line-height: 1.5;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: var(--radius-sm);
-  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
-.app-tab:hover {
+.app-tab:hover:not(:disabled) {
   background: var(--color-brand-soft);
 }
 
 .app-tab.active {
   color: var(--color-brand);
-  background: var(--color-brand-soft);
-  border-color: #bfddd5;
+}
+
+.app-tabs-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  height: 2px;
+  pointer-events: none;
+  background: var(--color-brand);
+  border-radius: 999px;
+  transition: transform 180ms ease, width 180ms ease, opacity var(--transition-fast);
+}
+
+.app-tabs:not(.is-indicator-ready) .app-tabs-indicator {
+  transition: none;
 }
 
 .app-tab-badge {
+  flex-shrink: 0;
   padding: 1px 6px;
+  color: var(--color-text-secondary);
   font-size: 11px;
-  background: var(--color-surface);
+  line-height: 1.4;
+  background: var(--color-surface-subtle);
   border-radius: 999px;
+}
+
+.app-tab.active .app-tab-badge {
+  color: var(--color-brand);
+  background: var(--color-brand-soft);
 }
 
 .app-badge {

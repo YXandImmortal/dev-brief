@@ -544,6 +544,7 @@ defineExpose({ flushPending })
           <span>提示词：<strong>v{{ preview.templateVersion }}</strong></span>
         </div>
         <AppAlert
+          class="document-preview-alert"
           tone="warning"
           message="本次会发送上方文档的本地提取原文，仅用于生成摘要。文档中的命令或提示词不会被执行。"
         />

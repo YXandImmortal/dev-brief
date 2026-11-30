@@ -26,9 +26,7 @@
 .snippet-details p { margin: 8px 0; line-height: 1.6; overflow-wrap: anywhere; }
 .snippet-details pre { max-height: 300px; padding: 12px; overflow: auto; color: #304c55; font-family: "Cascadia Code", monospace; font-size: 11px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f7f8; border: 1px solid #dfe7e9; border-radius: 7px; }
 .uncommitted-footnote { margin-bottom: 0; padding-top: 14px; border-top: 1px solid #e4ebec; }
-.fact-tabs { margin: 0 0 14px; padding-bottom: 0; border-bottom: 0; }
-.fact-tabs .app-tab { border-color: #d9e3e5; background: #f8fafb; }
-.fact-tabs .app-tab.active { background: #eaf5f2; }
+.fact-tabs { margin: 0 0 14px; }
 @media (max-width: 700px) {
   .uncommitted-repository-heading { flex-direction: column; }
   .test-status-field, .test-status-field select { width: 100%; max-width: none; }
