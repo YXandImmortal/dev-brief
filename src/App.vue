@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { isStylePreview } from './services/command'
+import { notify } from './services/noticeService'
+import { consumeRestoreNotice, formatRestoreNotice, saveRestoreNotice } from './services/restoreNoticeService'
+import type { OperationResult } from './types/settings'
 import { getPreviewScenario, setPreviewScenario, type PreviewScenario } from './preview/mode'
 import brandMarkUrl from './assets/sidebar/brand-mark.svg'
 
@@ -24,7 +27,6 @@ const navigation = [
   { to: '/workdays', label: '工作日设置', icon: 'workdays' },
   { to: '/reminders', label: '提醒设置', icon: 'reminders' },
   { to: '/data', label: '数据与通用设置', icon: 'data' },
-  ...(import.meta.env.DEV ? [{ to: '/notice-test', label: '提示测试', icon: 'reminders' }] : []),
 ]
 const unlisteners: UnlistenFn[] = []
 
@@ -34,6 +36,9 @@ interface ReminderOpenPayload {
 }
 
 onMounted(async () => {
+  const restoredMessage = consumeRestoreNotice()
+  await router.isReady()
+  if (restoredMessage) notify.success(restoredMessage, { persistent: true })
   if (!isTauri()) return
   unlisteners.push(
     await listen<ReminderOpenPayload>('reminder-open', (event) => {
@@ -45,7 +50,12 @@ onMounted(async () => {
       }
     }),
   )
-  unlisteners.push(await listen('database-restored', () => window.location.reload()))
+  unlisteners.push(await listen<OperationResult>('database-restored', (event) => {
+    if (!saveRestoreNotice(event.payload)) {
+      notify.success(formatRestoreNotice(event.payload), { persistent: true })
+    }
+    window.location.reload()
+  }))
 })
 
 onBeforeUnmount(() => unlisteners.forEach((unlisten) => unlisten()))

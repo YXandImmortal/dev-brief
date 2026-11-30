@@ -19,7 +19,6 @@ export const router = createRouter({
     { path: '/data', name: 'data', component: DataSettingsView },
     { path: '/repositories', name: 'repositories', component: RepositorySettingsView },
     { path: '/model', name: 'model', component: ModelSettingsView },
-    ...(import.meta.env.DEV ? [{ path: '/notice-test', name: 'notice-test', component: () => import('./views/NoticeTestView.vue') }] : []),
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

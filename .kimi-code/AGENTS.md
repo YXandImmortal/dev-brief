@@ -380,6 +380,7 @@ ReminderService 必须考虑：
 - 页面统一使用 `AppInput`、`AppSelect`、`AppTextarea`、`AppCheckbox`、`AppSwitch`、`AppButton`、`AppField` 和 `AppFormRow`，不得绕过封装恢复重复的裸控件样式。Element Plus 的 Select、日期和时间组件仅限用于 `AppSelect`、`AppDatePicker`、`AppTimePicker` 的二次封装，其他组件保持自研，不扩大到完整应用注册。`ElMessage` 仅允许通过 `src/services/noticeService.ts` 二次封装调用，页面不得直接依赖其完整参数。
 - 原 `AppAlert` 的文本、位置、条件和状态绑定不得因新增浮层而删除、迁移或隐藏；页面内提示与浮层可以并存，但同一动作只能触发一次浮层。浮层只用于用户主动操作的结果，自动保存、后台提醒、定时轮询和页面初始化不得追加浮层，用户取消不得伪报成功。
 - 浮层统一使用 `src/styles/messages.css`，保持右上角堆叠、项目配色、圆角、阴影、长文本换行和模态框层级。成功与信息默认 4000ms、警告默认 6000ms，错误及 AI 生成结果默认持续显示；新请求和离开对应页面时清理该流程的持续结果。
+- 手动加载通知参数必须默认关闭，仅在用户主动切换、刷新或重试时启用；初始化、路由通知和内部刷新不得重复提示。数据库恢复事件必须携带真实 `OperationResult`，恢复提示仅保存文本并通过一次性 `sessionStorage` 在重载后消费，不得依赖即时浮层或延时等待。
 - Select、日期和时间面板必须使用专属 `popper-class` 与全局 `element-panels.css`，保持项目配色、圆角、阴影、滚动条和模态框层级；不得依赖 Vue `scoped` 样式覆盖 Teleport 面板。
 - Element Plus 通过 `ElConfigProvider` 和 Day.js 使用简体中文。日期绑定值保持 `YYYY-MM-DD`、月份 `YYYY-MM`、时间 `HH:mm` 字符串语义，禁止因组件迁移引入 UTC 跨日或 Date 对象类型漂移。
 

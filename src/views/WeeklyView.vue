@@ -85,7 +85,7 @@ async function loadHistory() {
   history.value = await listWeeklyReports()
 }
 
-async function loadWeekly() {
+async function loadWeekly(announce = false) {
   clearGenerationNotice()
   loading.value = true
   acceptsEdits = false
@@ -106,6 +106,7 @@ async function loadWeekly() {
     acceptsEdits = true
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    if (announce) notify.error(errorMessage.value)
   } finally {
     loading.value = false
   }
@@ -124,14 +125,14 @@ async function changeKind(nextKind: WeeklyKind) {
   if (kind.value === nextKind) return
   if (dirty.value) await persistWeekly()
   kind.value = nextKind
-  await loadWeekly()
+  await loadWeekly(true)
 }
 
 async function changeWeek(value?: string) {
   if (value) weekStart.value = value
   weekStart.value = mondayOfWeek(weekStart.value)
   if (dirty.value) await persistWeekly()
-  await loadWeekly()
+  await loadWeekly(true)
 }
 
 function scheduleSave() {
@@ -303,7 +304,7 @@ function restoreVersion(version: ReportVersion) {
 async function openHistory(item: WeeklyReport) {
   kind.value = item.kind
   weekStart.value = item.weekStart
-  await loadWeekly()
+  await loadWeekly(true)
 }
 
 watch(

@@ -52,7 +52,7 @@ async function load() {
   }
 }
 
-async function selectReport(report: DailyReport) {
+async function selectReport(report: DailyReport, announce = false) {
   selected.value = report
   try {
     [commits.value, documents.value] = await Promise.all([
@@ -61,6 +61,7 @@ async function selectReport(report: DailyReport) {
     ])
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    if (announce) notify.error(errorMessage.value)
   }
 }
 
@@ -173,7 +174,7 @@ onMounted(load)
           class="daily-history-item"
           :class="{ active: selected?.id === report.id }"
           type="button"
-          @click="selectReport(report)"
+          @click="selectReport(report, true)"
         >
           <strong>{{ report.reportDate }}</strong>
           <span :class="report.status">{{ report.status === 'archived' ? '已归档' : '草稿' }}</span>

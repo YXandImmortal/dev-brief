@@ -8,6 +8,7 @@ import AppEmptyState from '../components/AppEmptyState.vue'
 import { formatDateTime } from '../domain/date'
 import { getErrorMessage } from '../services/command'
 import { notify } from '../services/noticeService'
+import { formatRestoreNotice, saveRestoreNotice } from '../services/restoreNoticeService'
 import { clearDiagnosticLogs, exportDiagnosticLogs, getDiagnosticLogs } from '../services/logService'
 import type { DiagnosticLogEntry } from '../types/log'
 import { getDatabasePath } from '../services/settingsService'
@@ -22,14 +23,16 @@ const logPath = ref('')
 const logs = ref<DiagnosticLogEntry[]>([])
 const logsLoading = ref(false)
 
-async function loadLogs() {
+async function loadLogs(announce = false) {
   logsLoading.value = true
   try {
     const overview = await getDiagnosticLogs(50)
     logPath.value = overview.path
     logs.value = overview.entries
+    if (announce) notify.success('诊断日志已刷新。')
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    if (announce) notify.error(errorMessage.value)
   } finally {
     logsLoading.value = false
   }
@@ -114,8 +117,9 @@ async function restore() {
   try {
     const result = await restoreDatabase(selectedBackup.value)
     successMessage.value = `${result.message} 安全备份：${result.path}。页面即将重新加载。`
-    notify.success(successMessage.value)
+    if (!saveRestoreNotice(result)) notify.success(formatRestoreNotice(result), { persistent: true })
     selectedBackup.value = ''
+    window.location.reload()
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
     notify.error(errorMessage.value)
@@ -234,7 +238,7 @@ onMounted(async () => {
         <AppButton
           :loading="logsLoading"
           :disabled="busy"
-          @click="loadLogs"
+          @click="loadLogs(true)"
         >
           {{ logsLoading ? '正在刷新…' : '刷新日志' }}
         </AppButton>

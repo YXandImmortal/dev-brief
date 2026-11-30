@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { isTauri } from '@tauri-apps/api/core'
 import { getErrorMessage } from '../services/command'
+import { notify } from '../services/noticeService'
 import { openExternalUrl } from '../services/systemService'
 
 const props = defineProps<{
@@ -13,7 +14,7 @@ async function openLink(event: MouseEvent) {
   try {
     await openExternalUrl(props.href)
   } catch (error) {
-    window.alert(getErrorMessage(error))
+    notify.error(getErrorMessage(error))
   }
 }
 </script>

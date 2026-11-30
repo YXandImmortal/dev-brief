@@ -625,10 +625,11 @@ pub fn restore_database(
         "数据库恢复完成",
         serde_json::json!({"source": path}),
     );
-    let _ = app.emit("database-restored", ());
-    Ok(OperationResult {
+    let result = OperationResult {
         success: true,
         message: "数据库恢复完成，已保留恢复前安全备份。".to_owned(),
         path: Some(safety_path),
-    })
+    };
+    let _ = app.emit("database-restored", &result);
+    Ok(result)
 }

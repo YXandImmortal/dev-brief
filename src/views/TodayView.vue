@@ -146,7 +146,7 @@ function applyReport(value: DailyReport) {
   editRevision = 0
 }
 
-async function loadReport() {
+async function loadReport(announce = false) {
   clearGenerationNotice()
   clearSaveTimer()
   acceptsEdits = false
@@ -183,6 +183,7 @@ async function loadReport() {
     loadState.value = 'ready'
   } catch (error) {
     errorMessage.value = getErrorMessage(error)
+    if (announce) notify.error(errorMessage.value)
     loadState.value = 'error'
   }
 }
@@ -193,7 +194,7 @@ async function changeDate(value?: string) {
   if (isDirty.value && loadState.value === 'ready') {
     await persistDraft()
   }
-  await loadReport()
+  await loadReport(true)
 }
 
 function scheduleSave(delay = 600) {
@@ -502,7 +503,7 @@ onBeforeUnmount(() => {
         tone="error"
         :message="errorMessage"
       />
-      <AppButton @click="loadReport">
+      <AppButton @click="loadReport(true)">
         重新加载
       </AppButton>
     </AppCard>
