@@ -157,4 +157,4 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ## 许可证
 
-当前尚未指定许可证，后续由项目所有者确定。
+本项目基于 MIT 许可证开源，详见 [LICENSE](LICENSE)。
